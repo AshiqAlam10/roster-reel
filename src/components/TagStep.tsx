@@ -112,14 +112,18 @@ export function TagStep({ position, sources, clips, onClips }: Props) {
           )}
         </div>
 
-        <input
-          type="range" aria-label="Position in video" min={0} max={source.duration} step={0.1} value={time}
-          className="my-1 h-10 w-full accent-zone"
-          onChange={(e) => {
-            stopAt.current = undefined
-            seek(source.id, Number(e.target.value))
-          }}
-        />
+        <div className="my-1 flex items-center gap-3">
+          <input
+            type="range" aria-label="Position in video" min={0} max={source.duration} step={0.1} value={time}
+            aria-valuetext={clock(time)}
+            className="h-12 min-w-0 flex-1 accent-zone"
+            onChange={(e) => {
+              stopAt.current = undefined
+              seek(source.id, Number(e.target.value))
+            }}
+          />
+          <span className="tabular-nums">{clock(time)}</span>
+        </div>
         <div className="flex items-center gap-2">
           <button className="btn-key" onClick={() => seek(source.id, Math.max(0, time - 10))} aria-label="Back 10 seconds">−10</button>
           <button
@@ -134,7 +138,6 @@ export function TagStep({ position, sources, clips, onClips }: Props) {
           </button>
           <button className="btn-key" onClick={() => seek(source.id, Math.min(source.duration, time + 10))} aria-label="Forward 10 seconds">+10</button>
           <button className="btn-key" aria-pressed={fast} onClick={() => setFast(!fast)}>{fast ? '2×' : '1×'}</button>
-          <span className="ml-1 w-12 text-right tabular-nums">{clock(time)}</span>
         </div>
 
         <p className="mb-2 mt-5 font-semibold">Tap when the play happens</p>
