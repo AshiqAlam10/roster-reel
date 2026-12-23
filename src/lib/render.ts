@@ -6,6 +6,7 @@ import { POSITIONS, SKILLS, clipSeconds } from './rubric'
 import type { Clip } from './rubric'
 import type { Profile, Source } from './project'
 import { inkOn } from './color'
+import { PlainError, StalledError, TRY_ELSEWHERE, playName } from './problems'
 
 // Everything here runs in the visitor's browser. No frame is sent to a server.
 
@@ -25,6 +26,28 @@ export async function canRender(): Promise<boolean> {
     (await canEncodeVideo('avc', { width: W, height: H, quality: QUALITY }))
   )
 }
+
+const openInput = (file: File) => new Input({ formats: ALL_FORMATS, source: new BlobSource(file) })
+
+/**
+ * Checks a video can be turned into a reel here, before anyone spends an hour tagging it.
+ * Returns what to do about it, or nothing if it's fine.
+ */
+export async function problemWith(file: File): Promise<string | undefined> {
+  if (!(await canRender())) return CANT_MAKE_VIDEO
+  const input = openInput(file)
+  try {
+    const track = await input.getPrimaryVideoTrack()
+    if (!track) return `${file.name} has no picture in it. Choose the match video itself.`
+    if (!(await track.canDecode())) return `This browser can play ${file.name} but can’t make a reel from it. ${TRY_ELSEWHERE}`
+  } catch {
+    return `${file.name} looks damaged or unfinished. Copy it to this device again, or export it again from the camera app. ${TRY_ELSEWHERE}`
+  } finally {
+    input.dispose()
+  }
+}
+
+export const CANT_MAKE_VIDEO = 'This browser can’t make videos. Open this page in an up-to-date Chrome, Edge or Safari.'
 
 export const reelSeconds = (clips: Clip[]) =>
   TITLE_S + END_S + clips.reduce((n, c) => n + clipSeconds(c) + (c.spot ? FREEZE_S : 0), 0)
@@ -147,9 +170,37 @@ export interface RenderJob {
   logo?: ImageBitmap
   signal: AbortSignal
   onProgress: (fraction: number) => void
+  /** Called with the play being drawn, so a failure can say where it happened. */
+  onPlay?: (name: string) => void
 }
 
-export async function renderReel({ profile, clips, sources, logo, signal, onProgress }: RenderJob): Promise<Blob> {
+/** How far the nearest readable frame can be from the one asked for before we call the video damaged. */
+const MISSING_S = 2
+/** Give up if no frame is finished for this long while the page is visible. */
+const STALL_MS = 30_000
+
+/** Fails as soon as the job is cancelled, or when frames stop arriving. Time spent hidden doesn't count. */
+function watch(signal: AbortSignal) {
+  let idle = 0
+  let stop = () => {}
+  const failed = new Promise<never>((_, reject) => {
+    const cancel = () => reject(signal.reason)
+    const timer = setInterval(() => {
+      idle = document.hidden ? 0 : idle + 1000
+      if (idle >= STALL_MS) reject(new StalledError('No progress'))
+    }, 1000)
+    signal.addEventListener('abort', cancel)
+    stop = () => {
+      clearInterval(timer)
+      signal.removeEventListener('abort', cancel)
+    }
+  })
+  return { failed, moved: () => { idle = 0 }, stop: () => stop() }
+}
+
+export async function renderReel({ profile, clips, sources, logo, signal, onProgress, onPlay }: RenderJob): Promise<Blob> {
+  signal.throwIfAborted()
+  if (!(await canRender())) throw new PlainError(CANT_MAKE_VIDEO)
   await Promise.all([document.fonts.load(font(800, 80, true)), document.fonts.load(font(500, 30))])
 
   const canvas = document.createElement('canvas')
@@ -165,10 +216,13 @@ export async function renderReel({ profile, clips, sources, logo, signal, onProg
 
   const totalFrames = Math.ceil(reelSeconds(clips) * FPS)
   let frame = 0
+  let over = false
+  const dog = watch(signal)
   const push = async () => {
-    signal.throwIfAborted()
+    if (over) throw new Error('This export already ended')
     await video.add(frame / FPS, 1 / FPS)
     frame++
+    dog.moved()
     if (frame % 10 === 0) onProgress(Math.min(0.99, frame / totalFrames))
   }
   const hold = async (seconds: number, draw: (t: number) => void) => {
@@ -184,27 +238,31 @@ export async function renderReel({ profile, clips, sources, logo, signal, onProg
     const hit = opened.get(sourceId)
     if (hit) return hit
     const source = sources.find((s) => s.id === sourceId)
-    if (!source) throw new Error('A clip’s video is missing. Add the file again in the Footage step.')
-    const input = new Input({ formats: ALL_FORMATS, source: new BlobSource(source.file) })
+    if (!source) throw new PlainError('A play’s video is missing. Add the file again in the Footage step.')
+    const input = openInput(source.file)
     const track = await input.getPrimaryVideoTrack()
-    if (!track || !(await track.canDecode()))
-      throw new Error(`This browser can’t read ${source.name}. Convert it to an H.264 MP4 and try again.`)
+    if (!track || !(await track.canDecode())) throw new PlainError(`This browser can’t read ${source.name}. ${TRY_ELSEWHERE}`)
     const entry = { input, track, offset: await track.getFirstTimestamp() }
     opened.set(sourceId, entry)
     return entry
   }
 
-  try {
+  const draw = async () => {
     await hold(TITLE_S, () => drawTitle(ctx, profile, logo))
 
-    for (const clip of clips) {
+    for (const [i, clip] of clips.entries()) {
+      onPlay?.(playName(clip, i))
       const { track, offset } = await open(clip.sourceId)
       const sink = new CanvasSink(track, { width: W, height: H, fit: 'contain', poolSize: 2 })
       const count = Math.round(clipSeconds(clip) * FPS)
       const times = Array.from({ length: count }, (_, i) => offset + clip.start + i / FPS)
       const spot = clip.spot && mapSpot(clip.spot, await track.getDisplayWidth(), await track.getDisplayHeight())
       let first = true
+      let n = 0
       for await (const got of sink.canvasesAtTimestamps(times)) {
+        // A half-copied file still lists every frame, then repeats the last one it can read.
+        const late = times[n++] - (got ? got.timestamp + got.duration : -Infinity)
+        if (late > MISSING_S) throw new Error('No picture for this moment')
         if (got && first && spot) {
           await hold(FREEZE_S, (t) => {
             ctx.drawImage(got.canvas, 0, 0)
@@ -223,12 +281,19 @@ export async function renderReel({ profile, clips, sources, logo, signal, onProg
 
     await hold(END_S, () => drawEnd(ctx, profile, logo))
     await output.finalize()
+  }
+
+  try {
+    await Promise.race([draw(), dog.failed])
     onProgress(1)
     return new Blob([target.buffer!], { type: 'video/mp4' })
   } catch (e) {
-    if (output.state === 'started') await output.cancel()
+    // Not awaited: a stuck encoder may never answer, and the person is waiting for the message.
+    if (output.state === 'started') void output.cancel().catch(() => undefined)
     throw e
   } finally {
+    over = true
+    dog.stop()
     for (const { input } of opened.values()) input.dispose()
   }
 }

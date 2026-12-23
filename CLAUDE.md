@@ -22,7 +22,7 @@ Run both `npm test` and `npm run build` before saying a task is done.
 
 ## Where things are
 - `src/lib/rubric.ts`: positions, skills, clip ordering. The product's core logic; keep it pure and tested.
-- `src/lib/render.ts`: MP4 creation in the browser with Mediabunny (WebCodecs). Loaded only on the last step.
+- `src/lib/render.ts`: MP4 creation in the browser with Mediabunny (WebCodecs). Loaded lazily: when someone adds their own video, to check it can be exported, and on the last step.
 - `src/lib/project.ts`: profile and tags in localStorage, sample match
 - `src/screens`, `src/components`: UI
 - `supabase/migrations`: schema, access rules, RPC functions

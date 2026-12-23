@@ -26,7 +26,9 @@ export function Maker() {
   const [sources, setSources] = useState<Source[]>([])
   const [logo, setLogo] = useState<ImageBitmap>()
   const [step, setStep] = useState(sample ? 2 : 0)
-  const [error, setError] = useState('')
+  const [errors, setErrors] = useState<string[]>([])
+  const [checking, setChecking] = useState('')
+  const [busy, setBusy] = useState(false)
   const sampleAsked = useRef(false)
 
   // The sample never overwrites someone's own saved work.
@@ -42,7 +44,7 @@ export function Maker() {
         setSources([s.source])
         setClips(s.clips)
       },
-      (e: Error) => setError(e.message),
+      (e: Error) => setErrors([e.message]),
     )
   }, [sample])
 
@@ -51,16 +53,27 @@ export function Maker() {
   }, [step])
 
   async function addFiles(files: File[]) {
-    setError('')
+    setErrors([])
+    const fail = (why: string) => setErrors((old) => [...old, why])
     for (const f of files) {
+      setChecking(f.name)
       try {
         const s = await openSource(f)
-        setSources((old) => (old.some((o) => o.id === s.id) ? old : [...old, s]))
+        // Playing a video and re-encoding it are different abilities. Better to find out now than after tagging a match.
+        // If the check itself can't load, carry on: the last step checks again.
+        const why = await import('../lib/render').then((m) => m.problemWith(f), () => undefined)
+        if (why) {
+          URL.revokeObjectURL(s.url)
+          fail(why)
+        } else setSources((old) => (old.some((o) => o.id === s.id) ? old : [...old, s]))
       } catch (e) {
-        setError((e as Error).message)
+        fail((e as Error).message)
       }
     }
+    setChecking('')
   }
+
+  const mayLeave = () => !busy || confirm('Stop making this reel? Your plays are saved.')
 
   // Saved tags only count once their video has been added again this session.
   const usable = clips.filter((c) => sources.some((s) => s.id === c.sourceId))
@@ -75,13 +88,13 @@ export function Maker() {
     <div className="flex min-h-dvh flex-col">
       <header className="bg-zone text-white">
         <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-x-8 px-4 pt-3">
-          <Link to="/" className="py-1 text-lg font-extrabold">RosterReel</Link>
+          <Link to="/" onClick={(e) => mayLeave() || e.preventDefault()} className="inline-flex min-h-12 items-center text-lg font-extrabold">RosterReel</Link>
           <nav aria-label="Steps" className="w-full sm:w-auto">
             <ol className="flex">
               {STEPS.map((name, i) => (
                 <li key={name} className="flex-1">
                   <button
-                    onClick={() => setStep(i)}
+                    onClick={() => i !== step && mayLeave() && setStep(i)}
                     disabled={i > furthest}
                     aria-current={i === step ? 'step' : undefined}
                     className="min-h-12 w-full border-b-4 border-transparent px-2 font-semibold disabled:cursor-not-allowed disabled:opacity-50 aria-[current]:border-ball sm:px-4"
@@ -96,12 +109,17 @@ export function Maker() {
       </header>
 
       <main className="mx-auto w-full max-w-5xl flex-1 px-4 pb-32 pt-6">
-        {error && <p role="alert" className="mb-5 border-l-4 border-alert bg-white p-3 text-alert">{error}</p>}
+        {errors.length > 0 && (
+          <div role="alert" className="mb-5 grid gap-2 border-l-4 border-alert bg-white p-3 text-alert">
+            {errors.map((e) => <p key={e} className="wrap-anywhere">{e}</p>)}
+          </div>
+        )}
         {step === 0 && <AthleteStep profile={profile} onChange={setProfile} logo={logo} onLogo={setLogo} />}
         {step === 1 && (
           <FootageStep
             sources={sources}
             clips={clips}
+            checking={checking}
             onAdd={addFiles}
             onRemove={(id) => {
               setSources((old) => old.filter((s) => s.id !== id))
@@ -113,11 +131,11 @@ export function Maker() {
           (sources.length ? (
             <TagStep position={profile.position} sources={sources} clips={clips} onClips={setClips} />
           ) : (
-            !error && <p>Loading the sample match…</p>
+            !errors.length && <p>Loading the sample match…</p>
           ))}
         {step === 3 && (
           <Suspense fallback={<p>Loading…</p>}>
-            <ExportStep profile={profile} clips={usable} sources={sources} logo={logo} />
+            <ExportStep profile={profile} clips={usable} sources={sources} logo={logo} onBusy={setBusy} />
           </Suspense>
         )}
       </main>

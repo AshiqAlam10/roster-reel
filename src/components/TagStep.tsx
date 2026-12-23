@@ -89,7 +89,7 @@ export function TagStep({ position, sources, clips, onClips }: Props) {
             playsInline
             muted
             preload="auto"
-            className="aspect-video w-full object-contain"
+            className={`w-full object-contain ${source.portrait ? 'h-[45dvh]' : 'aspect-video'}`}
             onLoadedMetadata={(e) => {
               e.currentTarget.currentTime = pendingSeek.current ?? 0
               e.currentTarget.playbackRate = fast ? 2 : 1

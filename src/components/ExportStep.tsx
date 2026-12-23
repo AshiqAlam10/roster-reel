@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { Profile, Source } from '../lib/project'
-import { canRender, reelSeconds, renderReel } from '../lib/render'
+import { CANT_MAKE_VIDEO, canRender, reelSeconds, renderReel } from '../lib/render'
+import { explainExport } from '../lib/problems'
 import { MAX_REEL_SECONDS, SKILLS, coverage, orderClips } from '../lib/rubric'
 import type { Clip } from '../lib/rubric'
 import { clock } from '../lib/time'
@@ -10,15 +11,28 @@ interface Props {
   clips: Clip[]
   sources: Source[]
   logo?: ImageBitmap
+  onBusy?: (busy: boolean) => void
 }
 
-type State = { is: 'ready' } | { is: 'working'; done: number } | { is: 'failed'; why: string } | { is: 'finished'; file: File; url: string }
+type State = { is: 'ready'; cancelled?: boolean } | { is: 'working'; done: number } | { is: 'failed'; why: string } | { is: 'finished'; file: File; url: string }
 
-export function ExportStep({ profile, clips, sources, logo }: Props) {
+export function ExportStep({ profile, clips, sources, logo, onBusy }: Props) {
   const { order, left } = orderClips(clips, profile.position)
   const [supported, setSupported] = useState<boolean>()
   const [state, setState] = useState<State>({ is: 'ready' })
   const abort = useRef<AbortController>(undefined)
+
+  const working = state.is === 'working'
+  useEffect(() => {
+    if (!working) return
+    onBusy?.(true)
+    const warn = (e: BeforeUnloadEvent) => e.preventDefault()
+    window.addEventListener('beforeunload', warn)
+    return () => {
+      onBusy?.(false)
+      window.removeEventListener('beforeunload', warn)
+    }
+  }, [working, onBusy])
 
   useEffect(() => {
     void canRender().then(setSupported)
@@ -30,19 +44,35 @@ export function ExportStep({ profile, clips, sources, logo }: Props) {
   async function make() {
     const ctl = (abort.current = new AbortController())
     setState({ is: 'working', done: 0 })
-    // Phones stop encoding when the screen sleeps.
-    const lock = await navigator.wakeLock?.request('screen').catch(() => undefined)
+    let wasHidden = document.hidden
+    let at: string | undefined
+    // Phones stop encoding when the screen sleeps. The lock is lost whenever the page is hidden, so ask again.
+    let lock: WakeLockSentinel | undefined
+    let over = false
+    const stayAwake = async () => {
+      lock = await navigator.wakeLock?.request('screen').catch(() => undefined)
+      if (over) void lock?.release()
+    }
+    const onVisibility = () => {
+      if (document.hidden) wasHidden = true
+      else void stayAwake()
+    }
+    document.addEventListener('visibilitychange', onVisibility)
+    void stayAwake()
     try {
       const blob = await renderReel({
         profile, clips: order, sources, logo, signal: ctl.signal,
         onProgress: (done) => !ctl.signal.aborted && setState({ is: 'working', done }),
+        onPlay: (name) => { at = name },
       })
       const name = `${profile.firstName}-${profile.lastName}-reel`.replace(/[^\p{L}\p{N}-]+/gu, '-')
       const file = new File([blob], `${name}.mp4`, { type: 'video/mp4' })
       setState({ is: 'finished', file, url: URL.createObjectURL(file) })
     } catch (e) {
-      setState(ctl.signal.aborted ? { is: 'ready' } : { is: 'failed', why: (e as Error).message })
+      setState(ctl.signal.aborted ? { is: 'ready', cancelled: true } : { is: 'failed', why: explainExport(e, { wasHidden, at }) })
     } finally {
+      over = true
+      document.removeEventListener('visibilitychange', onVisibility)
       void lock?.release()
     }
   }
@@ -75,7 +105,7 @@ export function ExportStep({ profile, clips, sources, logo }: Props) {
           <div className="mt-6 border-4 border-white bg-court p-5">
             <p className="font-bold" aria-live="polite">Making your reel: {Math.round(state.done * 100)}%</p>
             <progress className="mt-3 h-3 w-full accent-zone" value={state.done} max={1} />
-            <p className="mt-3">Keep this page open until it finishes.</p>
+            <p className="mt-3">Keep this page open and the screen on until it finishes.</p>
             <button className="btn-key mt-4" onClick={() => abort.current?.abort()}>Cancel</button>
           </div>
         )}
@@ -83,11 +113,12 @@ export function ExportStep({ profile, clips, sources, logo }: Props) {
         {(state.is === 'ready' || state.is === 'failed') && (
           <>
             {state.is === 'failed' && <p role="alert" className="mt-4 border-l-4 border-alert bg-white p-3 text-alert">{state.why}</p>}
+            {state.is === 'ready' && state.cancelled && <p role="status" className="mt-4 border-l-4 border-zone bg-white p-3">Cancelled. Your plays are still here.</p>}
             <p className="mt-2">{clock(reelSeconds(order))} long with the title and contact cards.</p>
             <button className="btn-go mt-4 w-full sm:w-auto" disabled={!supported} onClick={() => void make()}>Make my reel</button>
             {supported === false && (
               <p role="alert" className="mt-3 border-l-4 border-alert bg-white p-3">
-                This browser can’t make videos. Use an up-to-date Chrome, Edge or Safari.
+                {CANT_MAKE_VIDEO}
               </p>
             )}
             <ol className="mt-6">

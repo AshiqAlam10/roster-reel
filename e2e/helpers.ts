@@ -1,10 +1,10 @@
 import { expect } from '@playwright/test'
 import type { Page } from '@playwright/test'
 
-/** Saves a full-page screenshot to look at, in test-results/shots. */
+/** Saves a full-page screenshot to look at, in .shots. */
 export async function shot(page: Page, name: string) {
   const width = page.viewportSize()!.width
-  await page.screenshot({ path: `test-results/shots/${name}-${width}.png`, fullPage: true })
+  await page.screenshot({ path: `.shots/${name}-${width}.png`, fullPage: true })
 }
 
 /** Checks the page doesn't scroll sideways at this size, or on the narrowest phones we support. */

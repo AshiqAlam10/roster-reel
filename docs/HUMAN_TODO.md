@@ -1,3 +1,28 @@
 # Things only you can do
 
-Filled in as the build goes. Do them in order.
+Filled in as the build goes. The order is the order to do them in; the Netlify deploy is last.
+
+## Test on real phones
+Nothing in this project has run on a real phone yet. Every check so far used desktop Chrome at phone size.
+
+Video export needs HTTPS or localhost, so opening the dev server over Wi-Fi isn't enough. Use the Netlify link once it's up, or a deploy preview.
+
+Do this on an iPhone in Safari and an Android phone in Chrome:
+
+| Try | It should |
+|---|---|
+| Open the sample match and make the reel | Finish, play, and save to Photos through the share sheet |
+| Add a video from the phone's own camera, filmed sideways | Open within a few seconds and export |
+| Add one filmed upright | Say it will have bars at the sides, and export the right way up |
+| Add a file over 1 GB | Open, and export a play from near the end |
+| Circle the athlete, then export | Put the circle on the athlete, not beside them |
+| Cancel halfway | Stop at once and keep your plays |
+| Lock the screen halfway, wait a minute, unlock | Carry on, or say the page was left. It must not sit there forever |
+| Switch to another app halfway | Same as above |
+| Make a full three-minute reel | Finish without the page reloading. If it reloads, the phone ran out of memory: note the model |
+| On iPhone, a video shot in High Efficiency (HEVC) and one in HDR | Export with normal colors |
+
+For anything that fails, write down the phone, browser version, the file's size and what you saw, then paste it into the Phase 1 prompt in `BUILD_PLAN.md`.
+
+## Ask a volleyball coach
+Have one college or club coach correct the numbers and tips in `src/lib/rubric.ts`. Don't describe the ordering as coach-validated until a named coach has.

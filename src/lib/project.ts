@@ -1,3 +1,5 @@
+import { PlainError, TRY_ELSEWHERE } from './problems'
+import { SKILLS } from './rubric'
 import type { Clip, PositionId } from './rubric'
 
 export interface Profile {
@@ -19,6 +21,8 @@ export interface Source {
   file: File
   url: string
   duration: number
+  /** Taller than wide, once any rotation is applied. */
+  portrait: boolean
 }
 
 export const emptyProfile: Profile = {
@@ -33,6 +37,20 @@ export const emptyProfile: Profile = {
   contact: '',
 }
 
+/** Keeps only clips that are safe to use. Saved data can be old, damaged or edited by hand. */
+export function cleanClips(raw: unknown): Clip[] {
+  if (!Array.isArray(raw)) return []
+  const num = (n: unknown): n is number => typeof n === 'number' && Number.isFinite(n)
+  return raw.flatMap((c) => {
+    const good =
+      c && typeof c.id === 'string' && typeof c.sourceId === 'string' && Object.hasOwn(SKILLS, c.skill) &&
+      num(c.start) && num(c.end) && c.start >= 0 && c.end > c.start && [1, 2, 3].includes(c.rating)
+    if (!good) return []
+    const { id, sourceId, skill, start, end, rating, spot } = c
+    return [{ id, sourceId, skill, start, end, rating, ...(num(spot?.x) && num(spot?.y) && { spot: { x: spot.x, y: spot.y } }) }]
+  })
+}
+
 const KEY = 'rosterreel:v1'
 export interface Saved {
   profile: Profile
@@ -42,7 +60,7 @@ export interface Saved {
 export function load(): Saved {
   try {
     const raw = JSON.parse(localStorage.getItem(KEY) ?? 'null')
-    if (raw) return { profile: { ...emptyProfile, ...raw.profile }, clips: raw.clips ?? [] }
+    if (raw) return { profile: { ...emptyProfile, ...raw.profile }, clips: cleanClips(raw.clips) }
   } catch {
     // Private browsing or damaged data: start fresh.
   }
@@ -58,18 +76,28 @@ export function save(state: Saved) {
 }
 
 export function openSource(file: File): Promise<Source> {
+  if (!file.size) return Promise.reject(new PlainError(`${file.name} is empty. If it’s in cloud storage, download it to this device first.`))
   const url = URL.createObjectURL(file)
   return new Promise((resolve, reject) => {
+    // Some phones never answer for a file they can't open.
+    const timer = setTimeout(() => v.onerror?.(''), 30_000)
     const v = document.createElement('video')
     v.preload = 'metadata'
     v.muted = true
     v.onloadedmetadata = () => {
-      if (!v.videoWidth || !Number.isFinite(v.duration)) return v.onerror?.('')
-      resolve({ id: `${file.name}:${file.size}`, name: file.name, file, url, duration: v.duration })
+      if (!Number.isFinite(v.duration)) return v.onerror?.('')
+      clearTimeout(timer)
+      if (!v.videoWidth) {
+        URL.revokeObjectURL(url)
+        return reject(new PlainError(`This browser finds no picture in ${file.name}. If it’s a match video, ${TRY_ELSEWHERE[0].toLowerCase()}${TRY_ELSEWHERE.slice(1)}`))
+      }
+      const { duration, videoWidth, videoHeight } = v
+      resolve({ id: `${file.name}:${file.size}`, name: file.name, file, url, duration, portrait: videoHeight > videoWidth })
     }
     v.onerror = () => {
+      clearTimeout(timer)
       URL.revokeObjectURL(url)
-      reject(new Error(`This browser can’t play ${file.name}. Convert it to an H.264 MP4 and try again.`))
+      reject(new PlainError(`This browser can’t play ${file.name}. ${TRY_ELSEWHERE}`))
     }
     v.src = url
   })

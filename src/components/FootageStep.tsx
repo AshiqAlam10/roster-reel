@@ -5,11 +5,13 @@ import { clock } from '../lib/time'
 interface Props {
   sources: Source[]
   clips: Clip[]
+  /** Name of the file being checked, if any. */
+  checking: string
   onAdd: (files: File[]) => void
   onRemove: (id: string) => void
 }
 
-export function FootageStep({ sources, clips, onAdd, onRemove }: Props) {
+export function FootageStep({ sources, clips, checking, onAdd, onRemove }: Props) {
   const missing = [...new Set(clips.map((c) => c.sourceId))].filter((id) => !sources.some((s) => s.id === id))
   return (
     <div className="max-w-2xl">
@@ -29,6 +31,7 @@ export function FootageStep({ sources, clips, onAdd, onRemove }: Props) {
           }}
         />
       </label>
+      <p role="status" className={checking ? 'mt-4 truncate font-semibold' : ''}>{checking && `Checking ${checking}…`}</p>
       {missing.length > 0 && (
         <p className="mt-5 border-l-4 border-court bg-white p-3">
           You marked plays last time in {missing.map((id) => id.slice(0, id.lastIndexOf(':'))).join(', ')}. Choose the same file again to get them back.
@@ -42,6 +45,9 @@ export function FootageStep({ sources, clips, onAdd, onRemove }: Props) {
               <span className="min-w-0">
                 <b className="block truncate">{s.name}</b>
                 <span className="text-[15px]">{clock(s.duration)}{n > 0 && `, ${n} marked`}</span>
+                {s.portrait && (
+                  <span className="block text-[15px]">Filmed upright, so your reel will have bars at the sides. Next time, turn the phone sideways.</span>
+                )}
               </span>
               <button
                 className="btn text-alert"

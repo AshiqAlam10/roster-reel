@@ -6,5 +6,6 @@ dist
 .netlify
 # Browser test output
 test-results
+.shots
 playwright-report
 .superpowers
