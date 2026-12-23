@@ -1,3 +1,4 @@
+import { useEffect } from 'react'
 import type { ReactNode } from 'react'
 import { Link, Outlet, useLocation, useParams } from 'react-router'
 import { Problem, usePage } from '../components/ui'
@@ -74,6 +75,8 @@ export function ClubShell({ bare }: { bare?: boolean }) {
   const { pathname } = useLocation()
   const { data: clubs, error, reload } = useLoad(() => store.clubs(), 'clubs')
   const club = clubs?.find((c) => c.id === clubId)
+  const { data: waiting, reload: reloadWaiting } = useLoad(() => store.waiting(clubId), clubId)
+  useEffect(() => void reloadWaiting(), [pathname, reloadWaiting])
 
   if (!club) {
     return (
@@ -91,10 +94,10 @@ export function ClubShell({ bare }: { bare?: boolean }) {
     )
   }
 
-  const outlet = <Outlet context={{ club, reloadClub: reload } satisfies ClubOutlet} />
+  const outlet = <Outlet context={{ club, reloadClub: reload, reloadWaiting } satisfies ClubOutlet} />
   if (bare) return outlet
   const base = paths.club(club.id)
-  const tabs = [['Teams', base], ...(club.role === 'director' ? [['Staff', `${base}/staff`]] : []), ['Club', `${base}/settings`]]
+  const tabs = [['Teams', base], ['Review', `${base}/review`], ...(club.role === 'director' ? [['Staff', `${base}/staff`]] : []), ['Club', `${base}/settings`]]
   // Team and athlete pages belong to the first tab.
   const here = tabs.findLast(([, to]) => pathname.startsWith(to))
   return (
@@ -117,6 +120,9 @@ export function ClubShell({ bare }: { bare?: boolean }) {
                   className="flex min-h-12 items-center justify-center border-b-4 border-transparent px-2 font-semibold aria-[current]:border-ball sm:px-4"
                 >
                   {name}
+                  {name === 'Review' && !!waiting && (
+                    <span className="ml-1.5 bg-white px-1.5 text-[15px] leading-6 text-zone">{waiting}<span className="sr-only"> waiting</span></span>
+                  )}
                 </Link>
               </li>
             ))}

@@ -1,11 +1,13 @@
 import { useState } from 'react'
-import { useNavigate, useParams } from 'react-router'
+import { Link, useNavigate, useParams } from 'react-router'
 import { Field, Jersey, Note, Problem, usePage } from '../../components/ui'
 import { POSITIONS } from '../../lib/rubric'
 import { useClub } from '../context'
 import { useAction, useLoad } from '../hooks'
 import { InviteMaker, inviteName } from '../InviteMaker'
+import { PublicLink } from '../PublicLink'
 import { ReelLink } from '../ReelLink'
+import { reelsToShow } from '../store'
 import type { Athlete, Reel, Team } from '../store'
 import { AthleteFields, trimmed } from './AthleteFields'
 import { InviteList } from './Staff'
@@ -18,7 +20,7 @@ export function AthleteScreen() {
     return {
       teams,
       athlete: athletes.find((a) => a.id === athleteId),
-      reel: reels.find((r) => r.athleteId === athleteId),
+      reels: reels.filter((r) => r.athleteId === athleteId),
       consented: consented.includes(athleteId),
     }
   }, athleteId)
@@ -38,7 +40,7 @@ export function AthleteScreen() {
         </div>
       </div>
       <div className="mt-10 grid max-w-2xl gap-12">
-        <ReelSection athlete={a} reel={data.reel} consented={data.consented} reload={reload} />
+        <ReelSection athlete={a} reels={data.reels} consented={data.consented} reload={reload} />
         <FamilySection athlete={a} />
         <Details key={a.id} athlete={a} teams={data.teams} onSaved={reload} />
       </div>
@@ -46,22 +48,40 @@ export function AthleteScreen() {
   )
 }
 
-function ReelSection({ athlete, reel, consented, reload }: { athlete: Athlete; reel?: Reel; consented: boolean; reload: () => Promise<void> }) {
+function ReelSection({ athlete, reels, consented, reload }: { athlete: Athlete; reels: Reel[]; consented: boolean; reload: () => Promise<void> }) {
+  const { store, base } = useClub()
+  const { busy, error, run } = useAction()
   const [adding, setAdding] = useState(false)
-  const plays = reel?.clips.length ?? 0
+  const { current: reel, approved } = reelsToShow(reels)
+  const live = consented && approved
+  const plays = reels[0]?.clips.length ?? 0
   const state =
     reel?.status === 'approved' ? 'Approved.'
-    : reel?.status === 'in_review' ? 'Waiting for review.'
+    : reel?.status === 'in_review' ? (approved ? 'A newer reel is waiting for review. The one approved before stays up until then.' : 'Waiting for review.')
+    : reel?.videoUrl ? `Sent back to the family.${approved ? ' The one approved before is still up.' : ''}`
     : plays ? `${plays} ${plays === 1 ? 'play' : 'plays'} marked. No video sent yet.`
     : 'No plays marked and no video yet.'
   return (
     <section>
       <h2 className="text-2xl">Reel</h2>
-      <p className="mt-3">{state} {consented ? 'A guardian has allowed the public page.' : 'No guardian has allowed the public page yet.'}</p>
+      <p className="mt-3">{state} {consented ? 'A guardian has allowed the public page.' : 'No guardian has allowed the public page yet.'}{live && ' The page is live.'}</p>
+      {live && <PublicLink key={athlete.shareId} shareId={athlete.shareId} name={`${athlete.firstName} ${athlete.lastName}`} />}
+      <Problem className="mt-4">{error}</Problem>
+      {reel?.status === 'in_review' && !adding && <Link className="btn-go mt-4 mr-3" to={`${base}/review`}>Review it</Link>}
       {adding ? (
         <div className="mt-5"><ReelLink athleteId={athlete.id} reel={reel} onSent={async () => { setAdding(false); await reload() }} /></div>
       ) : (
         <button className="btn-line mt-4" onClick={() => setAdding(true)}>{reel?.videoUrl ? 'Add a newer video link' : 'Add the video link yourself'}</button>
+      )}
+      {approved && (
+        <div className="mt-2 flex flex-wrap gap-x-6">
+          <button className="btn px-0 text-alert" disabled={busy} onClick={async () => {
+            if (confirm(`Take ${athlete.firstName}’s approved reel down? It needs approving again before it can go back up.`) && (await run(() => store.returnReel(approved.id)))) await reload()
+          }}>Take the reel down</button>
+          <button className="btn px-0 text-zone underline" disabled={busy} onClick={async () => {
+            if (confirm(`Make a new link for ${athlete.firstName}? The old one stops working straight away, for everyone who has it.`) && (await run(() => store.renewShareLink(athlete.id)))) await reload()
+          }}>Make a new link</button>
+        </div>
       )}
     </section>
   )

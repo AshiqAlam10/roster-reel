@@ -5,8 +5,10 @@ import { PUBLIC_FACTS } from '../../lib/consent'
 import { POSITIONS } from '../../lib/rubric'
 import { useStore } from '../context'
 import { useAction, useLoad } from '../hooks'
+import { PublicLink } from '../PublicLink'
 import { ReelLink } from '../ReelLink'
 import { Page } from '../Shell'
+import { reelsToShow } from '../store'
 import type { MyAthlete } from '../store'
 
 export function FamilyHome() {
@@ -22,13 +24,13 @@ export function FamilyHome() {
         {data?.length === 0 && <p className="mt-3">Nobody is connected to this account yet. Ask your club for an invite link, and open it while signed in here.</p>}
         {data && data.length > 0 && (
           <ul className="mt-5 border-b border-line">
-            {data.map(({ athlete: a, club, consentedAt, reel }) => (
+            {data.map(({ athlete: a, club, consentedAt, reels }) => (
               <li key={a.id} className="border-t border-line">
                 <Link to={`${paths.family}/${a.id}`} className="flex min-h-16 items-center gap-4 py-2">
                   <Jersey number={a.jersey} color={club.color} />
                   <span className="min-w-0">
                     <b className="block truncate">{a.firstName} {a.lastName}</b>
-                    <span className="text-[15px]">{consentedAt && reel?.status === 'approved' ? 'Page is live' : 'Page isn’t public'}, {club.name}</span>
+                    <span className="text-[15px]">{consentedAt && reelsToShow(reels).approved ? 'Page is live' : 'Page isn’t public'}, {club.name}</span>
                   </span>
                 </Link>
               </li>
@@ -56,8 +58,9 @@ export function FamilyAthlete() {
       </Page>
     )
   }
-  const { athlete: a, club, consentedAt, reel } = mine
-  const live = !!consentedAt && reel?.status === 'approved'
+  const { athlete: a, club, consentedAt } = mine
+  const { current, approved } = reelsToShow(mine.reels)
+  const live = !!consentedAt && !!approved
   return (
     <Page>
       <div className="flex items-center gap-4">
@@ -69,13 +72,14 @@ export function FamilyAthlete() {
       </div>
 
       <ol className="mt-8 grid max-w-2xl gap-px border-2 border-line bg-line sm:grid-cols-3" aria-label="What a public page needs">
-        <Stage done={!!reel?.videoUrl} name="Reel sent" />
-        <Stage done={reel?.status === 'approved'} name="Club approved" />
+        <Stage done={!!approved || current?.status === 'in_review'} name="Reel sent" />
+        <Stage done={!!approved} name="Club approved" />
         <Stage done={!!consentedAt} name="Guardian allowed" />
       </ol>
       <p className="mt-3 max-w-2xl" role="status">
         {live ? 'The page is live. Anyone with the link can see it.' : 'The page isn’t public. It needs all three of these.'}
       </p>
+      {live && <PublicLink key={a.shareId} shareId={a.shareId} name={`${a.firstName} ${a.lastName}`} />}
 
       <div className="mt-10 grid gap-12 md:grid-cols-2">
         <section>
@@ -100,7 +104,10 @@ function Stage({ done, name }: { done: boolean; name: string }) {
   )
 }
 
-function ReelPart({ mine: { athlete, reel }, reload }: { mine: MyAthlete; reload: () => Promise<void> }) {
+function ReelPart({ mine: { athlete, reels }, reload }: { mine: MyAthlete; reload: () => Promise<void> }) {
+  const { current: reel, approved } = reelsToShow(reels)
+  // A newer version can be waiting, or sent back, while the approved one is still up.
+  const stillUp = approved && approved !== reel ? ' The reel approved before stays up until then.' : ''
   const [changing, setChanging] = useState(false)
   const sent = async () => {
     setChanging(false)
@@ -110,7 +117,7 @@ function ReelPart({ mine: { athlete, reel }, reload }: { mine: MyAthlete; reload
     return (
       <>
         <p className="mt-3">
-          {reel.status === 'approved' ? `The club approved ${athlete.firstName}’s ${reel.season} reel.` : 'The club has it and will check it before anything goes public.'}
+          {reel.status === 'approved' ? `The club approved ${athlete.firstName}’s ${reel.season} reel.` : `The club has it and will check it before anything goes public.${stillUp}`}
         </p>
         <button className="btn-line mt-4" onClick={() => setChanging(true)}>{reel.status === 'approved' ? 'Send a newer reel' : 'Change the link'}</button>
       </>
@@ -120,7 +127,7 @@ function ReelPart({ mine: { athlete, reel }, reload }: { mine: MyAthlete; reload
     <>
       <p className="mb-5 mt-3">
         {reel?.status === 'approved' ? 'The approved reel stays up until the club approves the new one.'
-          : reel?.videoUrl ? 'The club sent this back. Ask your coach what to change, then send the new link.'
+          : reel?.videoUrl ? `The club sent this back. Ask your coach what to change, then send the new link.${stillUp}`
           : 'Your club gives you the finished video file. Put it on your own YouTube account, so your family stays in control of it.'}
       </p>
       <ReelLink athleteId={athlete.id} reel={reel} onSent={sent} />

@@ -25,6 +25,8 @@ export interface Athlete extends AthleteDetails {
   id: string
   clubId: string
   teamId?: string
+  /** The random part of the public page's address. */
+  shareId: string
 }
 
 export type ReelStatus = 'draft' | 'in_review' | 'approved'
@@ -65,7 +67,15 @@ export interface MyAthlete {
   relation: Relation
   /** When a guardian allowed the public page, if they have. */
   consentedAt?: string
-  reel?: Reel
+  /** Newest first. */
+  reels: Reel[]
+}
+
+/** Everything a visitor can see. It exists only while a reel is approved and a guardian allows it. */
+export interface PublicProfile extends AthleteDetails {
+  club: Omit<Club, 'id'>
+  season: string
+  videoUrl: string
 }
 
 /** More than anyone needs, and safely under the database's size limit for one athlete's plays. */
@@ -110,6 +120,17 @@ export interface ClubStore {
   /** Attaches a YouTube link (from youtubeLink) and asks staff to review it. Families and staff can both do this. */
   submitReel(athleteId: string, videoUrl: string): Promise<void>
 
+  /** How many reels are waiting for review. */
+  waiting(clubId: string): Promise<number>
+  /** Fails if the link isn't the one staff looked at. Replaces any reel approved before. */
+  approveReel(id: string, seenUrl: string): Promise<void>
+  /** Sends a reel back to the family, or takes an approved one down. */
+  returnReel(id: string): Promise<void>
+  /** Gives the public page a new address. The old one stops working at once. */
+  renewShareLink(athleteId: string): Promise<void>
+  /** Works signed out. Nothing comes back unless the page is live. */
+  publicProfile(shareId: string): Promise<PublicProfile | undefined>
+
   /** Directors only; empty for everyone else. */
   staff(clubId: string): Promise<StaffMember[]>
   removeStaff(clubId: string, userId: string): Promise<void>
@@ -137,3 +158,13 @@ export const byJersey = (a: AthleteDetails, b: AthleteDetails) =>
 
 /** Can this reel take new plays, or does it need a new version? */
 export const isOpenReel = (r: Reel | undefined, season: string): r is Reel => !!r && r.status !== 'approved' && r.season === season
+
+/**
+ * The reel to talk about for an athlete, and the approved one if there is one. They differ while a newer version
+ * waits. New plays marked after an approval start a version with no video, which isn't worth mentioning yet.
+ */
+export function reelsToShow(reels: Reel[]): { current?: Reel; approved?: Reel } {
+  const approved = reels.find((r) => r.status === 'approved')
+  const [latest] = reels
+  return { current: latest && !latest.videoUrl && approved ? approved : latest, approved }
+}

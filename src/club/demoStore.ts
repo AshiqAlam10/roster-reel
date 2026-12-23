@@ -12,6 +12,8 @@ import type { Athlete, ClubStore, FamilyMember, Invite, MyClub, Reel, StaffMembe
 export const DEMO_CLUB = 'saltmarsh'
 const ME = 'director@example.com'
 const PARENT = 'parent'
+/** Stands in for a family's YouTube link. The demo never opens YouTube: it plays our own animation instead. */
+export const DEMO_VIDEO = 'https://youtu.be/demo'
 const NOBODY = 'That isn’t in the demo any more. Reload the page to start the demo again.'
 
 const player = (jersey: string, firstName: string, lastName: string, position: Athlete['position'], gradYear: string, height: string): AthleteDetails => ({
@@ -26,7 +28,7 @@ export function createDemoStore(): ClubStore {
     { id: 'blue', clubId: DEMO_CLUB, name: '16 Blue', season },
     { id: 'white', clubId: DEMO_CLUB, name: '14 White', season },
   ]
-  const place = (teamId: string, list: AthleteDetails[]): Athlete[] => list.map((a) => ({ ...a, id: `${teamId}-${a.jersey}`, clubId: DEMO_CLUB, teamId }))
+  const place = (teamId: string, list: AthleteDetails[]): Athlete[] => list.map((a) => ({ ...a, id: `${teamId}-${a.jersey}`, clubId: DEMO_CLUB, teamId, shareId: newId() }))
   let athletes: Athlete[] = [
     ...place('blue', [
       player('1', 'Wren', 'Castellow', 'L', '2028', '5′5″'),
@@ -50,8 +52,9 @@ export function createDemoStore(): ClubStore {
   const draft = (athleteId: string, clips: Clip[]): Reel => ({ id: newId(), athleteId, season, status: 'draft', clips })
   // Newest first.
   let reels: Reel[] = [
-    draft('blue-7', sampleClips(SAMPLE_ID)),
-    draft('blue-11', [play('set', 3.6, 8.2), play('set', 9.4, 14.2), play('set', 22.4, 27)]),
+    // Saffi's is waiting for review, and Juno's page is already live.
+    { ...draft('blue-11', [play('set', 3.6, 8.2), play('set', 9.4, 14.2), play('set', 22.4, 27)]), status: 'in_review', videoUrl: DEMO_VIDEO },
+    { ...draft('blue-7', sampleClips(SAMPLE_ID)), status: 'approved', videoUrl: DEMO_VIDEO },
     draft('blue-2', [play('attack', 4.6, 8.8)]),
   ]
 
@@ -64,10 +67,11 @@ export function createDemoStore(): ClubStore {
   let family: (FamilyMember & { athleteId: string })[] = [
     { athleteId: 'blue-7', userId: PARENT, relation: 'guardian', email: 'parent@example.com' },
     { athleteId: 'blue-7', userId: 'juno', relation: 'athlete' },
+    { athleteId: 'blue-17', userId: PARENT, relation: 'guardian', email: 'parent@example.com' },
     { athleteId: 'blue-11', userId: 'other-parent', relation: 'guardian', email: 'another.parent@example.com' },
   ]
   /** Athlete id to the date consent was given. */
-  const consents = new Map<string, string>([['blue-11', new Date().toISOString()]])
+  const consents = new Map<string, string>([['blue-11', new Date().toISOString()], ['blue-7', new Date().toISOString()]])
 
   function invite(clubId: string, as: Invite['as'], athleteId?: string) {
     const token = (newId() + newId()).replaceAll('-', '')
@@ -125,7 +129,7 @@ export function createDemoStore(): ClubStore {
     },
 
     athletes: async (clubId) => athletes.filter((a) => a.clubId === clubId).map((a) => ({ ...a })),
-    addAthletes: async (clubId, teamId, list) => void athletes.push(...list.map((a) => ({ ...a, id: newId(), clubId, teamId }))),
+    addAthletes: async (clubId, teamId, list) => void athletes.push(...list.map((a) => ({ ...a, id: newId(), clubId, teamId, shareId: newId() }))),
     updateAthlete: async (id, change) => void Object.assign(find(athletes, id), change),
     async removeAthlete(id) {
       athletes = athletes.filter((a) => a.id !== id)
@@ -149,6 +153,27 @@ export function createDemoStore(): ClubStore {
       const latest = reels.find((r) => r.athleteId === athleteId)
       if (latest && latest.status !== 'approved') Object.assign(latest, { videoUrl, status: 'in_review' })
       else reels = [{ id: newId(), athleteId, season: latest?.season ?? season, status: 'in_review', videoUrl, clips: structuredClone(latest?.clips ?? []) }, ...reels]
+    },
+
+    async waiting(clubId) {
+      const mine = new Set(athletes.filter((a) => a.clubId === clubId).map((a) => a.id))
+      return reels.filter((r) => mine.has(r.athleteId) && r.status === 'in_review').length
+    },
+    async approveReel(id, seenUrl) {
+      const reel = find(reels, id)
+      if (reel.status !== 'in_review' || reel.videoUrl !== seenUrl) throw new PlainError('This reel changed since you opened it. Reload the page and watch it again.')
+      for (const r of reels) if (r.athleteId === reel.athleteId && r.status === 'approved') r.status = 'draft'
+      reel.status = 'approved'
+    },
+    returnReel: async (id) => void (find(reels, id).status = 'draft'),
+    renewShareLink: async (athleteId) => void (find(athletes, athleteId).shareId = newId()),
+    async publicProfile(shareId) {
+      const a = athletes.find((x) => x.shareId === shareId)
+      const reel = a && consents.has(a.id) && reels.find((r) => r.athleteId === a.id && r.status === 'approved')
+      if (!a || !reel) return undefined
+      const { name, color, logoUrl } = find(clubs, a.clubId)
+      const { firstName, lastName, jersey, position, gradYear, height, contactEmail } = a
+      return { firstName, lastName, jersey, position, gradYear, height, contactEmail, club: { name, color, logoUrl }, season: reel.season, videoUrl: reel.videoUrl! }
     },
 
     staff: async (clubId) => staff.filter((s) => s.clubId === clubId).map((s) => ({ ...s })),
@@ -181,7 +206,7 @@ export function createDemoStore(): ClubStore {
       structuredClone(family.filter((f) => f.userId === PARENT).map((f) => {
         const athlete = find(athletes, f.athleteId)
         return {
-          athlete, club: find(clubs, athlete.clubId), relation: f.relation, consentedAt: consents.get(athlete.id), reel: reels.find((r) => r.athleteId === athlete.id),
+          athlete, club: find(clubs, athlete.clubId), relation: f.relation, consentedAt: consents.get(athlete.id), reels: reels.filter((r) => r.athleteId === athlete.id),
         }
       })),
     async setConsent(athleteId, allow) {

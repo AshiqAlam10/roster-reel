@@ -33,12 +33,12 @@ test('a parent joins from a link, reads what becomes public, allows it, and with
   await page.getByRole('button', { name: 'Accept invite' }).click()
   await expect(page.getByRole('alert')).toContainText('expired or was already used')
   await page.getByRole('link', { name: 'Your athletes' }).click()
-  await expect(page.getByRole('main').getByRole('listitem')).toHaveCount(2)
+  await expect(page.getByRole('main').getByRole('listitem')).toHaveCount(3)
   await checkScreen(page, 'family-home')
 })
 
 test('a family sends a YouTube link for review, and a bad link is explained', async ({ page }) => {
-  await page.goto('/club/demo/family/blue-7')
+  await page.goto('/club/demo/family/blue-17')
   const box = page.getByLabel(/YouTube link/)
   await box.fill('https://vimeo.com/12345')
   await page.getByRole('button', { name: 'Send for review' }).click()
@@ -50,7 +50,7 @@ test('a family sends a YouTube link for review, and a bad link is explained', as
   await page.getByRole('button', { name: 'Change the link' }).click()
   await expect(box).toHaveValue('https://youtu.be/aB3_-xyz012')
   await page.getByRole('button', { name: 'Never mind' }).click()
-  await visit(page, '/club/demo/saltmarsh/athlete/blue-7')
+  await visit(page, '/club/demo/saltmarsh/athlete/blue-17')
   await expect(page.getByText(/Waiting for review/)).toBeVisible()
 })
 

@@ -40,7 +40,7 @@ describe.skipIf(!API_URL)('the Supabase store', () => {
     const list = await director.athletes(club)
     expect(list).toHaveLength(2)
     const saved = list.find((a) => a.firstName === 'Juno')!
-    expect(saved).toEqual({ ...juno, id: saved.id, clubId: club, teamId: team })
+    expect(saved).toEqual({ ...juno, id: saved.id, clubId: club, teamId: team, shareId: expect.stringMatching(/^[0-9a-f-]{36}$/) })
     await director.updateAthlete(saved.id, { ...juno, height: '5′11″', teamId: undefined })
     expect((await director.athletes(club)).find((a) => a.id === saved.id)).toMatchObject({ height: '5′11″', teamId: undefined })
     await director.removeAthlete(saved.id)
@@ -105,7 +105,7 @@ describe.skipIf(!API_URL)('the Supabase store', () => {
 
     const [mine] = await parent.myAthletes()
     expect(mine).toMatchObject({ athlete: { id: athlete.id }, club: { name: 'Harbor Volleyball', color: '#aa0033' }, relation: 'guardian', consentedAt: undefined })
-    expect(mine.reel?.season).toBe('2027-28')
+    expect(mine.reels.map((r) => r.season)).toEqual(['2027-28', '2026-27'])
     await expect(kid.setConsent(athlete.id, true)).rejects.toThrow(/Only a parent/)
     await parent.setConsent(athlete.id, true)
     expect((await kid.myAthletes())[0].consentedAt).toBeTruthy()
@@ -133,6 +133,44 @@ describe.skipIf(!API_URL)('the Supabase store', () => {
     await director.removeStaff(club, (await director.staff(club))[1].userId)
     expect(await coach.clubs()).toEqual([])
   })
+  it('puts a page live only after approval and consent, and takes it down again', async () => {
+    const parent = await signedIn(3)
+    await director.addAthletes(club, team, [{ ...emptyAthlete, firstName: 'Tamsin', lastName: 'Quill', jersey: '4', gradYear: '2029', contactEmail: 'recruiting@example.com' }])
+    const mine = async () => (await director.athletes(club)).find((a) => a.firstName === 'Tamsin')!
+    const { id, shareId } = await mine()
+    const newest = async () => (await director.reels(club)).find((r) => r.athleteId === id)!
+    await parent.acceptInvite(await director.inviteFamily(id, 'guardian'))
+    await parent.setConsent(id, true)
+    const before = await director.waiting(club)
+    await parent.submitReel(id, 'https://youtu.be/aB3_-xyz012')
+    expect(await director.waiting(club)).toBe(before + 1)
+    expect(await stranger.waiting(club)).toBe(0)
+    expect(await visitor.publicProfile(shareId)).toBeUndefined()
+
+    const first = await newest()
+    await parent.submitReel(id, 'https://youtu.be/zyxwvutsrqp')
+    await expect(director.approveReel(first.id, first.videoUrl!)).rejects.toThrow(/changed since you opened it/)
+    await expect(parent.approveReel(first.id, 'https://youtu.be/zyxwvutsrqp')).rejects.toThrow(/Only club staff/)
+    await director.approveReel(first.id, 'https://youtu.be/zyxwvutsrqp')
+    const page = await visitor.publicProfile(shareId)
+    expect(page).toEqual({
+      firstName: 'Tamsin', lastName: 'Quill', jersey: '4', position: emptyAthlete.position, gradYear: '2029', height: '', contactEmail: 'recruiting@example.com',
+      club: { name: 'Harbor Volleyball', color: '#aa0033', logoUrl: undefined }, season: first.season, videoUrl: 'https://youtu.be/zyxwvutsrqp',
+    })
+    expect(await stranger.publicProfile(shareId)).toEqual(page)
+
+    await director.renewShareLink(id)
+    expect(await visitor.publicProfile(shareId)).toBeUndefined()
+    const renewed = (await mine()).shareId
+    expect(await visitor.publicProfile(renewed)).toEqual(page)
+    await parent.setConsent(id, false)
+    expect(await visitor.publicProfile(renewed)).toBeUndefined()
+    await parent.setConsent(id, true)
+    await director.returnReel(first.id)
+    expect(await visitor.publicProfile(renewed)).toBeUndefined()
+    expect(await visitor.publicProfile('not-a-link')).toBeUndefined()
+    await expect(createSupabaseStore(connect('http://127.0.0.1:9', 'x')).publicProfile(renewed)).rejects.toThrow(/can’t be reached/)
+  })
   it('has room for the most plays we allow', async () => {
     const [athlete] = await director.athletes(club)
     const plays = Array.from({ length: MAX_PLAYS }, (_, i) => ({
@@ -140,7 +178,7 @@ describe.skipIf(!API_URL)('the Supabase store', () => {
       start: Math.random() * 7000, end: 7000 + Math.random() * 99, rating: 3 as const, spot: { x: Math.random(), y: Math.random() },
     }))
     await director.savePlan(athlete.id, '2027-28', plays)
-    expect((await director.reels(club))[0].clips).toHaveLength(MAX_PLAYS)
+    expect((await director.reels(club)).find((r) => r.athleteId === athlete.id)!.clips).toHaveLength(MAX_PLAYS)
   })
   it('explains when Supabase can’t be reached', async () => {
     const lost = createSupabaseStore(connect('http://127.0.0.1:9', 'x'))

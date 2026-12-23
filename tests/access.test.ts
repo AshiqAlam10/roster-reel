@@ -211,3 +211,72 @@ describe('families and staff', () => {
     await as(coach, 'delete from reels where id = $1', [draft])
   })
 })
+
+describe('review and the public page', () => {
+  const OTHER = 'https://youtu.be/zyxwvutsrqp'
+  let girl: string, link: string
+  const page = async () => (await as<{ p: any }>(null, 'select public.get_public_profile($1) p', [link]))[0]?.p ?? null
+  const send = async (url: string) =>
+    (await as<any>(parent, `insert into reels (athlete_id, season, status, video_url) values ($1, '2026-27', 'in_review', $2) returning id`, [girl, url]))[0].id as string
+  const approve = (who: string, id: string, url: string) => as(who, 'select public.approve_reel($1, $2)', [id, url])
+
+  beforeAll(async () => {
+    const a = (await as<any>(coach, `insert into athletes (club_id, first_name, last_name, position) values ($1, 'Rae', 'Review', 'OH') returning id, share_id`, [club]))[0]
+    girl = a.id
+    link = a.share_id
+    const { t } = (await as<any>(coach, `select public.invite_family($1, 'guardian') t`, [girl]))[0]
+    await as(parent, 'select public.accept_invite($1)', [t])
+    await as(parent, `select public.set_consent($1, true, 'v1')`, [girl])
+  })
+
+  it('approves only the exact link staff looked at', async () => {
+    const id = await send(YT)
+    await as(parent, 'update reels set video_url = $1 where id = $2', [OTHER, id])
+    await expect(approve(coach, id, YT)).rejects.toThrow(/changed/)
+    expect(await page()).toBeNull()
+    await approve(coach, id, OTHER)
+    expect((await page()).reel.video_url).toBe(OTHER)
+  })
+
+  it('doesn’t let families, other clubs or visitors approve', async () => {
+    const id = await send(YT)
+    for (const who of [parent, stranger]) await expect(approve(who, id, YT)).rejects.toThrow(/Only club staff/)
+    await expect(as(null, 'select public.approve_reel($1, $2)', [id, YT])).rejects.toThrow(/permission denied/)
+    // The approved one is still up while the new one waits.
+    expect((await page()).reel.video_url).toBe(OTHER)
+  })
+
+  it('keeps one approved reel, so taking it down never brings an old one back', async () => {
+    const [{ id }] = await as<any>(coach, `select id from reels where athlete_id = $1 and status = 'in_review'`, [girl])
+    await approve(coach, id, YT)
+    expect((await as<any>(coach, `select id from reels where athlete_id = $1 and status = 'approved'`, [girl])).map((r) => r.id)).toEqual([id])
+    const older = (await as<any>(coach, `select id from reels where athlete_id = $1 and status = 'draft'`, [girl]))[0].id
+    await expect(as(coach, `update reels set status = 'approved' where id = $1`, [older])).rejects.toThrow(/one_approved_reel/)
+    await as(coach, `update reels set status = 'draft' where id = $1`, [id])
+    expect(await page()).toBeNull()
+    await expect(approve(coach, id, YT)).rejects.toThrow(/changed/)
+    await as(coach, `update reels set status = 'in_review' where id = $1`, [id])
+    await approve(coach, id, YT)
+    expect(await page()).not.toBeNull()
+  })
+
+  it('doesn’t let a family change a reel once it is approved', async () => {
+    expect(await as(parent, 'update reels set video_url = $1 where athlete_id = $2 and status = $3 returning id', [OTHER, girl, 'approved'])).toEqual([])
+    expect((await page()).reel.video_url).toBe(YT)
+  })
+
+  it('lets staff replace the public link, which kills the old one', async () => {
+    const old = link
+    for (const who of [parent, stranger]) expect(await as(who, 'update athletes set share_id = gen_random_uuid() where id = $1 returning id', [girl])).toEqual([])
+    link = (await as<any>(coach, 'update athletes set share_id = gen_random_uuid() where id = $1 returning share_id', [girl]))[0].share_id
+    expect(link).not.toBe(old)
+    expect(await page()).not.toBeNull()
+    expect((await as<any>(null, 'select public.get_public_profile($1) p', [old]))[0]?.p ?? null).toBeNull()
+  })
+
+  it('shows visitors nothing private', async () => {
+    const text = JSON.stringify(await page())
+    for (const secret of [girl, club, parent, 'user3@example.com', 'share_id', 'clip_plan', 'team']) expect(text).not.toContain(secret)
+    for (const table of ['athletes', 'reels', 'clubs', 'consents']) await expect(as(null, `select * from ${table}`)).rejects.toThrow(/permission denied/)
+  })
+})

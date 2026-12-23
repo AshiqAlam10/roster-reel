@@ -37,3 +37,7 @@ Then check these, because only a real project can prove them:
 4. Sign in with a second Google account. It should see no club and no athletes.
 5. On the athlete's page, invite a parent. Open the link signed in as the second account, on a second phone. The long code should vanish from the address bar, and still be remembered after Google sends you back.
 6. Open the same link from inside WhatsApp or Instagram. Google often refuses to open there. Check that the page's advice makes sense.
+7. As the parent, upload a test reel to YouTube as Unlisted and send its link. Use the animated sample, not a real player. As the director, open Review, play it and approve it. The YouTube player has never been tested.
+8. Allow the public page as the parent. Open its link on a phone that isn't signed in to anything. The page should load and the reel should play.
+9. Withdraw permission on the parent's phone, then reload the page on the other one. It should say the page isn't available.
+10. Once it's on Netlify, run `curl -I https://your-site/a/test`. The answer should include `x-robots-tag: noindex, nofollow`.

@@ -49,3 +49,14 @@ Choices made where the spec was silent. Newest phase last.
 - **Families have one button, "Send for review".** There is no separate saved draft. A reel that has a link but is back in draft was sent back by the club, and the page says so.
 - **In the demo the visitor plays both sides:** the director on club pages and a parent on family pages, with a link to switch.
 - **The invite secret moves out of the address straight away,** before sign-in starts, so Google never sees it. It stays in that tab's session storage until it's used.
+
+## Phase 5
+- **Staff approve the exact link they watched.** If the family changes it in the meantime, approval fails and asks staff to look again.
+- **One approved reel per athlete.** Approving a newer one retires the older one. While the newer one waits, the older one stays up.
+- **Limit: we can't see changes made on YouTube.** YouTube doesn't let people replace the video behind a link, but a family can trim it, change its title or delete it after approval.
+- **Approve works without playing the reel first,** but it only turns yellow once the reel has been played.
+- **An unavailable page never says why.** A wrong link, a withdrawn permission and a reel that was taken down all look the same.
+- **Any staff member can replace a public link.** The old one stops working at once. Families can't, but they can withdraw permission, which does more.
+- **YouTube loads only after a tap on Play,** from its no-cookie address. Until then YouTube isn't contacted, so there's no preview picture.
+- **The demo never opens YouTube.** Every demo page plays one animated reel made with this app (427 KB), and says so.
+- **Public pages are kept out of search twice:** a `noindex` tag in the page, and a header from Netlify for anything that doesn't run JavaScript.

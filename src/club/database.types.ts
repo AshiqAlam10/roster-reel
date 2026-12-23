@@ -73,6 +73,7 @@ export interface Database {
     Views: { [_ in never]: never }
     Functions: {
       accept_invite: { Args: { token: string }; Returns: Json }
+      approve_reel: { Args: { reel: string; seen_url: string }; Returns: undefined }
       athlete_family: { Args: { athlete: string }; Returns: { user_id: string; relation: Database['public']['Enums']['athlete_relation']; email: string }[] }
       club_staff: { Args: { club: string }; Returns: { user_id: string; role: Database['public']['Enums']['staff_role']; email: string }[] }
       create_club: { Args: { club_name: string }; Returns: string }

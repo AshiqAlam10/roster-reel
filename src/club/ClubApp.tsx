@@ -13,6 +13,8 @@ import { ClubSettings } from './screens/ClubSettings'
 import { Clubs, NewClub } from './screens/Clubs'
 import { FamilyAthlete, FamilyHome } from './screens/Family'
 import { Join } from './screens/Join'
+import { PublicPage, Unavailable, PageDidntLoad } from './screens/PublicPage'
+import { Review } from './screens/Review'
 import { Staff } from './screens/Staff'
 import { TagMatch } from './screens/TagMatch'
 import { TeamScreen } from './screens/TeamScreen'
@@ -40,6 +42,7 @@ function Demo() {
         <Route path="demo/family" element={<FamilyHome />} />
         <Route path="demo/family/:athleteId" element={<FamilyAthlete />} />
         <Route path="demo/join" element={<Join />} />
+        <Route path="demo/a/:shareId" element={<PublicPage />} />
         <Route path="demo/*" element={<ClubRoutes />} />
       </Routes>
     </StoreContext>
@@ -62,10 +65,13 @@ function Real() {
       setError(true)
     })
   }, [])
-  if (!url || !key) return <NotSetUp />
+  const area = pathname.split('/')[1]
+  if (!url || !key) return area === 'a' ? <Unavailable /> : <NotSetUp />
+  if (error && area === 'a') return <PageDidntLoad />
   if (error) return <Plain title="Club workspace"><Problem className="mt-4">The club workspace didn’t load. Check your connection, then reload the page.</Problem></Plain>
   if (!store) return <Plain><p>Loading…</p></Plain>
-  const area = pathname.split('/')[1]
+  // The one page here that never asks anyone to sign in.
+  if (area === 'a') return <StoreContext value={store}><Routes><Route path=":shareId" element={<PublicPage />} /><Route path="*" element={<Unavailable />} /></Routes></StoreContext>
   return (
     <StoreContext value={store}>
       <SignedIn area={area}>
@@ -133,6 +139,7 @@ function ClubRoutes() {
           <Route path="team/:teamId" element={<TeamScreen />} />
           <Route path="team/:teamId/add" element={<AddAthletes />} />
           <Route path="athlete/:athleteId" element={<AthleteScreen />} />
+          <Route path="review" element={<Review />} />
           <Route path="staff" element={<Staff />} />
           <Route path="settings" element={<ClubSettings />} />
           <Route path="*" element={<Missing />} />

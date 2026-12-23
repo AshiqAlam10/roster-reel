@@ -10,6 +10,7 @@ export function pathsFor(demo: boolean) {
     club: (id: string) => `${demo ? root : '/club'}/${id}`,
     family: `${root}/family`,
     join: `${root}/join`,
+    share: (shareId: string) => `${root}/a/${shareId}`,
   }
 }
 
@@ -25,9 +26,11 @@ export interface ClubOutlet {
   club: MyClub
   /** Call after changing the club's name, color or logo. */
   reloadClub: () => Promise<void>
+  /** Call after a reel is approved or sent back, so the number on the Review tab is right. */
+  reloadWaiting: () => Promise<void>
 }
 export function useClub() {
-  const { club, reloadClub } = useOutletContext<ClubOutlet>()
+  const { club, reloadClub, reloadWaiting } = useOutletContext<ClubOutlet>()
   const { store, paths } = useStore()
-  return { store, club, reloadClub, base: paths.club(club.id), paths }
+  return { store, club, reloadClub, reloadWaiting, base: paths.club(club.id), paths }
 }
