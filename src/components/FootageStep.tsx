@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import type { Source } from '../lib/project'
 import type { Clip } from '../lib/rubric'
 import { clock } from '../lib/time'
@@ -9,9 +10,12 @@ interface Props {
   checking: string
   onAdd: (files: File[]) => void
   onRemove: (id: string) => void
+  /** Marked plays are saved somewhere safe, so closing a video doesn't lose them. */
+  keepsPlays?: boolean
+  children?: ReactNode
 }
 
-export function FootageStep({ sources, clips, checking, onAdd, onRemove }: Props) {
+export function FootageStep({ sources, clips, checking, onAdd, onRemove, keepsPlays, children }: Props) {
   const missing = [...new Set(clips.map((c) => c.sourceId))].filter((id) => !sources.some((s) => s.id === id))
   return (
     <div className="max-w-2xl">
@@ -31,6 +35,7 @@ export function FootageStep({ sources, clips, checking, onAdd, onRemove }: Props
           }}
         />
       </label>
+      {children}
       <p role="status" className={checking ? 'mt-4 truncate font-semibold' : ''}>{checking && `Checking ${checking}…`}</p>
       {missing.length > 0 && (
         <p className="mt-5 border-l-4 border-court bg-white p-3">
@@ -51,9 +56,9 @@ export function FootageStep({ sources, clips, checking, onAdd, onRemove }: Props
               </span>
               <button
                 className="btn text-alert"
-                onClick={() => (!n || confirm(`Remove ${s.name} and its ${n} marked plays?`)) && onRemove(s.id)}
+                onClick={() => (!n || keepsPlays || confirm(`Remove ${s.name} and its ${n} marked plays?`)) && onRemove(s.id)}
               >
-                Remove
+                {keepsPlays ? 'Close' : 'Remove'}
               </button>
             </li>
           )

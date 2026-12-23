@@ -8,13 +8,13 @@ import { useLoad } from './hooks'
 function DemoStrip() {
   return (
     <p className="bg-ink py-2 text-[15px] text-white">
-      <span className="mx-auto block max-w-5xl px-4"><b>Demo club.</b> Everyone here is invented. Try anything: it all resets when you reload.</span>
+      <span className="mx-auto block max-w-5xl px-4"><b>Demo club.</b> Everyone here is invented.<span className="hidden sm:inline"> Try anything: it all resets when you reload.</span></span>
     </p>
   )
 }
 
 /** `right` sits across from the logo. Without it there's a way to sign out. */
-function Top({ right, children }: { right?: ReactNode; children?: ReactNode }) {
+export function Top({ right, children }: { right?: ReactNode; children?: ReactNode }) {
   const { store } = useStore()
   return (
     <header className="bg-zone text-white">
@@ -59,7 +59,8 @@ export function Page({ children }: { children: ReactNode }) {
   )
 }
 
-export function ClubShell() {
+/** Finds the club in the address and shows its tabs. `bare` leaves the header to the page itself. */
+export function ClubShell({ bare }: { bare?: boolean }) {
   const { store, paths } = useStore()
   const { clubId = '' } = useParams()
   const { pathname } = useLocation()
@@ -82,6 +83,8 @@ export function ClubShell() {
     )
   }
 
+  const outlet = <Outlet context={{ club, reloadClub: reload } satisfies ClubOutlet} />
+  if (bare) return outlet
   const base = paths.club(club.id)
   const tabs = [['Teams', base], ['Club', `${base}/settings`]]
   // Team and athlete pages belong to the first tab.
@@ -113,7 +116,7 @@ export function ClubShell() {
         </nav>
       </Top>
       <main className="mx-auto w-full max-w-5xl px-4 pb-32 pt-6">
-        <Outlet context={{ club, reloadClub: reload } satisfies ClubOutlet} />
+        {outlet}
       </main>
     </>
   )

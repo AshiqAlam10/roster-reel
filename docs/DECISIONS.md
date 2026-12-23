@@ -27,3 +27,13 @@ Choices made where the spec was silent. Newest phase last.
 - **Seasons turn over on August 1.** Directors can type anything they like instead.
 - **Logos are shrunk to 512px in the browser** before upload.
 - **`pg` is a development dependency**, used only by `npm run test:api`. It never reaches the app.
+
+## Phase 3
+- **The play is marked when the number is tapped,** not when the skill is. Finding the skill takes a second, and at 2× that's two seconds of match.
+- **Numbers and skills take turns in the same spot.** On a phone, that's the only way the video, numbers and skills all stay in view.
+- **Plays save by themselves** about a second after each change. If saving fails, the page says so and offers "Save now".
+- **Plays are saved to the athlete's newest reel.** An approved reel is never edited: more tagging starts a new version, so the public page can't change by accident. A new season also starts a new version, carrying the old plays over.
+- **Up to 150 plays per athlete.** That fits the database's size limit even with long file names; 250 didn't. A three-minute reel uses about 25. More than that shows a message.
+- **Known limit: two coaches tagging the same team at the same moment.** The last save wins for each athlete.
+- **Cancelling stops the whole batch.** Reels already made stay saved, and one button makes the rest.
+- **If the club logo doesn't load,** the reels are made without it and the page says so.

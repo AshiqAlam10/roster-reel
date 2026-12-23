@@ -17,6 +17,14 @@ export function Problem({ children, className = '' }: { children?: ReactNode; cl
   return children ? <p role="alert" className={`border-l-4 border-alert bg-white p-3 wrap-anywhere text-alert ${className}`}>{children}</p> : null
 }
 
+export function Problems({ list }: { list: string[] }) {
+  return list.length ? (
+    <div role="alert" className="mb-5 grid gap-2 border-l-4 border-alert bg-white p-3 text-alert">
+      {list.map((e) => <p key={e} className="wrap-anywhere">{e}</p>)}
+    </div>
+  ) : null
+}
+
 export function Note({ children, className = '' }: { children: ReactNode; className?: string }) {
   return <p role="status" className={`border-l-4 border-zone bg-white p-3 ${className}`}>{children}</p>
 }

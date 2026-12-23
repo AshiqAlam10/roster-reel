@@ -1,9 +1,11 @@
 import { createClient } from '@supabase/supabase-js'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { PlainError } from '../lib/problems'
+import { cleanClips } from '../lib/project'
 import type { AthleteDetails } from '../lib/roster'
-import type { Database } from './database.types'
-import type { Athlete, ClubStore, StaffRole } from './store'
+import type { Database, Json } from './database.types'
+import { isOpenReel } from './store'
+import type { Athlete, ClubStore, Reel, StaffRole } from './store'
 
 type Tables = Database['public']['Tables']
 
@@ -41,6 +43,14 @@ const toAthlete = (r: Tables['athletes']['Row']): Athlete => ({
   gradYear: r.grad_year ? String(r.grad_year) : '',
   height: r.height ?? '',
   contactEmail: r.contact_email ?? '',
+})
+const toReel = (r: Tables['reels']['Row']): Reel => ({
+  id: r.id,
+  athleteId: r.athlete_id,
+  season: r.season,
+  status: r.status,
+  videoUrl: r.video_url ?? undefined,
+  clips: cleanClips(r.clip_plan),
 })
 const fromDetails = (a: AthleteDetails) => ({
   jersey: a.jersey || null,
@@ -107,5 +117,14 @@ export function createSupabaseStore(db: SupabaseClient<Database>): ClubStore {
       changed(db.from('athletes').insert(list.map((a) => ({ ...fromDetails(a), club_id: clubId, team_id: teamId ?? null }))).select('id')),
     updateAthlete: (id, change) => changed(db.from('athletes').update({ ...fromDetails(change), team_id: change.teamId ?? null }).eq('id', id).select('id')),
     removeAthlete: (id) => changed(db.from('athletes').delete().eq('id', id).select('id')),
+
+    reels: async (clubId) =>
+      (await ok(db.from('reels').select('*, athletes!inner(club_id)').eq('athletes.club_id', clubId).order('created_at', { ascending: false }))).map(toReel),
+    async savePlan(athleteId, season, clips) {
+      const plan = cleanClips(clips) as unknown as Json
+      const [latest] = (await ok(db.from('reels').select('*').eq('athlete_id', athleteId).order('created_at', { ascending: false }).limit(1))).map(toReel)
+      if (isOpenReel(latest, season)) await changed(db.from('reels').update({ clip_plan: plan }).eq('id', latest.id).neq('status', 'approved').select('id'))
+      else await ok(db.from('reels').insert({ athlete_id: athleteId, season, clip_plan: plan }))
+    },
   }
 }

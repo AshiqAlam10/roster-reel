@@ -93,6 +93,8 @@ export interface Clip {
   rating: 1 | 2 | 3
   /** Where the athlete is at the start of the clip, as 0–1 of the video frame. */
   spot?: { x: number; y: number }
+  /** Whose play it is, when tagging a whole team. Not saved in anyone's plan. */
+  athleteId?: string
 }
 
 export const MAX_REEL_SECONDS = 180

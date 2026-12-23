@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { PlainError, explainExport } from '../src/lib/problems'
-import { cleanClips } from '../src/lib/project'
+import { statSync } from 'node:fs'
+import { SAMPLE_ID, cleanClips } from '../src/lib/project'
 
 const seen = { wasHidden: false }
 const named = (name: string, message = '') => Object.assign(new Error(message), { name })
@@ -41,4 +42,8 @@ describe('cleanClips', () => {
     expect(cleanClips([{ ...ok, spot: { x: 'a' } }])).toEqual([ok])
     expect(cleanClips([{ ...ok, spot: { x: 0.5, y: 0.2 } }])[0].spot).toEqual({ x: 0.5, y: 0.2 })
   })
+})
+
+it('points the demo’s saved plays at the real sample file', () => {
+  expect(SAMPLE_ID).toBe(`sample-match.mp4:${statSync('public/sample-match.mp4').size}`)
 })

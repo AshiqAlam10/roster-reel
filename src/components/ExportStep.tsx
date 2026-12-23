@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
+import { stayAwake } from '../lib/awake'
+import { reelFileName } from '../lib/project'
 import type { Profile, Source } from '../lib/project'
 import { CANT_MAKE_VIDEO, canRender, reelSeconds, renderReel } from '../lib/render'
 import { explainExport } from '../lib/problems'
@@ -44,36 +46,20 @@ export function ExportStep({ profile, clips, sources, logo, onBusy }: Props) {
   async function make() {
     const ctl = (abort.current = new AbortController())
     setState({ is: 'working', done: 0 })
-    let wasHidden = document.hidden
     let at: string | undefined
-    // Phones stop encoding when the screen sleeps. The lock is lost whenever the page is hidden, so ask again.
-    let lock: WakeLockSentinel | undefined
-    let over = false
-    const stayAwake = async () => {
-      lock = await navigator.wakeLock?.request('screen').catch(() => undefined)
-      if (over) void lock?.release()
-    }
-    const onVisibility = () => {
-      if (document.hidden) wasHidden = true
-      else void stayAwake()
-    }
-    document.addEventListener('visibilitychange', onVisibility)
-    void stayAwake()
+    const awake = stayAwake()
     try {
       const blob = await renderReel({
         profile, clips: order, sources, logo, signal: ctl.signal,
         onProgress: (done) => !ctl.signal.aborted && setState({ is: 'working', done }),
         onPlay: (name) => { at = name },
       })
-      const name = `${profile.firstName}-${profile.lastName}-reel`.replace(/[^\p{L}\p{N}-]+/gu, '-')
-      const file = new File([blob], `${name}.mp4`, { type: 'video/mp4' })
+      const file = new File([blob], reelFileName(profile), { type: 'video/mp4' })
       setState({ is: 'finished', file, url: URL.createObjectURL(file) })
     } catch (e) {
-      setState(ctl.signal.aborted ? { is: 'ready', cancelled: true } : { is: 'failed', why: explainExport(e, { wasHidden, at }) })
+      setState(ctl.signal.aborted ? { is: 'ready', cancelled: true } : { is: 'failed', why: explainExport(e, { wasHidden: awake.wasHidden(), at }) })
     } finally {
-      over = true
-      document.removeEventListener('visibilitychange', onVisibility)
-      void lock?.release()
+      awake.stop()
     }
   }
 

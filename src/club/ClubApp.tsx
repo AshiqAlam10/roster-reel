@@ -10,6 +10,7 @@ import { AddAthletes } from './screens/AddAthletes'
 import { AthleteScreen } from './screens/AthleteScreen'
 import { ClubSettings } from './screens/ClubSettings'
 import { Clubs, NewClub } from './screens/Clubs'
+import { TagMatch } from './screens/TagMatch'
 import { TeamScreen } from './screens/TeamScreen'
 import { Teams } from './screens/Teams'
 import { ClubShell, Plain } from './Shell'
@@ -88,6 +89,9 @@ function ClubRoutes({ under }: { under?: string }) {
       <Route path={under}>
         <Route index element={<Clubs />} />
         <Route path="new" element={<NewClub />} />
+        <Route path=":clubId/team/:teamId/tag" element={<ClubShell bare />}>
+          <Route index element={<TagMatch />} />
+        </Route>
         <Route path=":clubId" element={<ClubShell />}>
           <Route index element={<Teams />} />
           <Route path="team/:teamId" element={<TeamScreen />} />

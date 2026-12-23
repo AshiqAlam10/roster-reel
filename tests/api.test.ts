@@ -2,6 +2,7 @@
 // Skipped by `npm test`, because it needs two programs most people don't have. See scripts/api-check.mjs.
 import { beforeAll, describe, expect, it } from 'vitest'
 import { connect, createSupabaseStore } from '../src/club/supabaseStore'
+import { MAX_PLAYS } from '../src/club/store'
 import type { ClubStore } from '../src/club/store'
 import { emptyAthlete } from '../src/lib/roster'
 
@@ -75,6 +76,30 @@ describe.skipIf(!API_URL)('the Supabase store', () => {
     await director.createClub('Two')
     await director.createClub('Three')
     await expect(director.createClub('Four')).rejects.toThrow('You can run up to 3 clubs.')
+  })
+  it('saves plays to the open reel, and starts a new version for a new season', async () => {
+    const [athlete] = await director.athletes(club)
+    const play = { id: '1', sourceId: 'final.mp4:123', skill: 'dig' as const, start: 1, end: 5, rating: 2 as const, spot: { x: 0.5, y: 0.5 } }
+    await director.savePlan(athlete.id, '2026-27', [{ ...play, athleteId: athlete.id }])
+    await director.savePlan(athlete.id, '2026-27', [play, { ...play, id: '2' }])
+    let reels = await director.reels(club)
+    expect(reels).toHaveLength(1)
+    expect(reels[0]).toMatchObject({ athleteId: athlete.id, season: '2026-27', status: 'draft', videoUrl: undefined })
+    expect(reels[0].clips).toEqual([play, { ...play, id: '2' }])
+    await director.savePlan(athlete.id, '2027-28', [play])
+    reels = await director.reels(club)
+    expect(reels.map((r) => [r.season, r.clips.length])).toEqual([['2027-28', 1], ['2026-27', 2]])
+    expect(await stranger.reels(club)).toEqual([])
+    await expect(stranger.savePlan(athlete.id, '2026-27', [])).rejects.toThrow(/isn’t allowed/)
+  })
+  it('has room for the most plays we allow', async () => {
+    const [athlete] = await director.athletes(club)
+    const plays = Array.from({ length: MAX_PLAYS }, (_, i) => ({
+      id: crypto.randomUUID(), sourceId: `Regional championship court ${i} camera 2.mp4:4946880419`, skill: 'receive' as const,
+      start: Math.random() * 7000, end: 7000 + Math.random() * 99, rating: 3 as const, spot: { x: Math.random(), y: Math.random() },
+    }))
+    await director.savePlan(athlete.id, '2027-28', plays)
+    expect((await director.reels(club))[0].clips).toHaveLength(MAX_PLAYS)
   })
   it('explains when Supabase can’t be reached', async () => {
     const lost = createSupabaseStore(connect('http://127.0.0.1:9', 'x'))

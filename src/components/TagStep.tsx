@@ -1,20 +1,35 @@
 import { useEffect, useRef, useState } from 'react'
-import type { MouseEvent } from 'react'
+import type { MouseEvent, ReactNode } from 'react'
 import type { Source } from '../lib/project'
 import { POSITIONS, SKILLS, clipFromTap, clipSeconds, skillsFor } from '../lib/rubric'
-import type { Clip, PositionId } from '../lib/rubric'
+import type { Clip, PositionId, SkillId } from '../lib/rubric'
 import { clock } from '../lib/time'
+import { Jersey } from './ui'
 
 const RATINGS = [[1, 'OK'], [2, 'Good'], [3, 'Best']] as const
 
+export interface Player {
+  id: string
+  jersey: string
+  firstName: string
+  lastName: string
+}
+
 interface Props {
-  position: PositionId
+  /** The athlete's position, when tagging for one athlete. */
+  position?: PositionId
+  /** Everyone on the team, when tagging a whole team: tap a number, then a skill. */
+  roster?: { players: Player[]; color: string }
   sources: Source[]
   clips: Clip[]
   onClips: (update: (old: Clip[]) => Clip[]) => void
+  /** Shown under the buttons. */
+  children?: ReactNode
 }
 
-export function TagStep({ position, sources, clips, onClips }: Props) {
+export const playerName = (p: Player) => `${p.jersey ? `#${p.jersey} ` : ''}${p.firstName}`
+
+export function TagStep({ position, roster, sources, clips, onClips, children }: Props) {
   const video = useRef<HTMLVideoElement>(null)
   const pendingSeek = useRef<number>(undefined)
   const stopAt = useRef<number>(undefined)
@@ -25,10 +40,13 @@ export function TagStep({ position, sources, clips, onClips }: Props) {
   const [openId, setOpenId] = useState<string>()
   const [circling, setCircling] = useState<string>()
   const [lastAdded, setLastAdded] = useState<Clip>()
+  /** The player tapped, and the moment it happened. The skill comes a second later. */
+  const [armed, setArmed] = useState<{ player: Player; at: number }>()
+  const [show, setShow] = useState('')
 
   const source = sources.find((s) => s.id === sourceId) ?? sources[0]
   const mine = clips
-    .filter((c) => sources.some((s) => s.id === c.sourceId))
+    .filter((c) => sources.some((s) => s.id === c.sourceId) && (!show || c.athleteId === show))
     .sort((a, b) => a.sourceId.localeCompare(b.sourceId) || a.start - b.start)
 
   useEffect(() => {
@@ -51,6 +69,18 @@ export function TagStep({ position, sources, clips, onClips }: Props) {
     // The circle marks where the athlete stands at the first frame, so a new start needs a new circle.
     patch(clip.id, { start, end, ...(edge === 'start' && { spot: undefined }) })
     seek(clip.sourceId, edge === 'start' ? start : Math.max(start, end - 1))
+  }
+
+  const owner = (c: Clip) => roster?.players.find((p) => p.id === c.athleteId)
+  const nameOf = (c: Clip) => (owner(c) ? `${playerName(owner(c)!)}, ${SKILLS[c.skill].label.toLowerCase()}` : SKILLS[c.skill].label)
+  const skills = position ? skillsFor(position) : (Object.keys(SKILLS) as SkillId[])
+
+  function add(skill: SkillId) {
+    const at = armed?.at ?? video.current!.currentTime
+    const clip = { ...clipFromTap(skill, at, source.duration, source.id), ...(armed && { athleteId: armed.player.id }) }
+    onClips((old) => [...old, clip])
+    setLastAdded(clip)
+    setArmed(undefined)
   }
 
   function startCircle(clip: Clip) {
@@ -140,37 +170,69 @@ export function TagStep({ position, sources, clips, onClips }: Props) {
           <button className="btn-key" aria-pressed={fast} onClick={() => setFast(!fast)}>{fast ? '2×' : '1×'}</button>
         </div>
 
-        <p className="mb-2 mt-5 font-semibold">Tap when the play happens</p>
-        <div className="grid grid-cols-3 gap-2">
-          {skillsFor(position).map((s) => (
-            <button
-              key={s}
-              className="min-h-16 bg-zone px-2 font-bold leading-tight text-white active:bg-zone-deep"
-              onClick={() => {
-                const clip = clipFromTap(s, video.current!.currentTime, source.duration, source.id)
-                onClips((old) => [...old, clip])
-                setLastAdded(clip)
-              }}
-            >
-              {SKILLS[s].label}
-            </button>
-          ))}
+        {/* With a roster, numbers and skills take turns in the same spot, so both stay in view under the video. */}
+        <div className="mb-2 mt-4 flex items-end justify-between gap-3">
+          <p className="font-semibold" aria-live="polite">
+            {!roster ? 'Tap when the play happens' : armed ? `What did ${playerName(armed.player)} do?` : 'Tap the number as the play happens'}
+          </p>
+          {armed && <button className="-my-3 btn shrink-0 px-2 text-zone underline" onClick={() => setArmed(undefined)}>Wrong player</button>}
         </div>
+        {roster && !armed ? (
+          <div className="flex min-h-32 flex-wrap content-start gap-2">
+            {roster.players.map((p) => (
+              <button
+                key={p.id}
+                aria-label={`${p.jersey || 'No number'}, ${p.firstName} ${p.lastName}`}
+                className="rounded-full active:outline-4 active:outline-offset-2 active:outline-ink"
+                onClick={() => setArmed({ player: p, at: video.current!.currentTime })}
+              >
+                <Jersey number={p.jersey || `${p.firstName[0]}${p.lastName[0]}`} color={roster.color} size="size-13 text-xl" />
+              </button>
+            ))}
+          </div>
+        ) : (
+          <div className="grid grid-cols-3 gap-2">
+            {skills.map((s) => (
+              <button
+                key={s}
+                className={`min-h-15 px-2 font-bold leading-tight ${armed ? 'bg-ball text-ink' : 'bg-zone text-white active:bg-zone-deep'}`}
+                onClick={() => add(s)}
+              >
+                {SKILLS[s].label}
+              </button>
+            ))}
+          </div>
+        )}
         <div className="mt-2 flex min-h-12 items-center justify-between" aria-live="polite">
           {lastAdded && clips.some((c) => c.id === lastAdded.id) ? (
             <>
-              <span>{SKILLS[lastAdded.skill].label} added, starting at {clock(lastAdded.start)}</span>
+              <span className="min-w-0">{nameOf(lastAdded)} added, starting at {clock(lastAdded.start)}</span>
               <button className="btn px-2 text-zone underline" onClick={() => onClips((old) => old.filter((c) => c.id !== lastAdded.id))}>Undo</button>
             </>
           ) : (
-            <span className="text-[15px] text-ink/75">{POSITIONS[position].tip}</span>
+            <span className="text-[15px] text-ink/75">
+              {position ? POSITIONS[position].tip : 'The play is marked at the moment you tapped the number, so take your time with the skill.'}
+            </span>
           )}
         </div>
+        {children}
       </div>
 
       <section aria-label="Marked plays">
         <h2 className="text-xl">Marked plays</h2>
-        {!mine.length && <p className="mt-2">Play the match and tap a skill each time you see a good one. You can trim it afterwards.</p>}
+        {roster && (
+          <select aria-label="Show plays for" className="field mt-3" value={show} onChange={(e) => setShow(e.target.value)}>
+            <option value="">Everyone</option>
+            {roster.players.map((p) => <option key={p.id} value={p.id}>{playerName(p)} {p.lastName}</option>)}
+          </select>
+        )}
+        {!mine.length && (
+          <p className="mt-2">
+            {roster
+              ? 'Play the match. Each time you see a good play, tap the player’s number, then what they did. You can trim it afterwards.'
+              : 'Play the match and tap a skill each time you see a good one. You can trim it afterwards.'}
+          </p>
+        )}
         <ul className="mt-2">
           {mine.map((c) => (
             <li key={c.id} className="border-t border-line py-2">
@@ -180,7 +242,7 @@ export function TagStep({ position, sources, clips, onClips }: Props) {
                   aria-expanded={openId === c.id}
                   onClick={() => setOpenId(openId === c.id ? undefined : c.id)}
                 >
-                  <b>{SKILLS[c.skill].label}</b>{' '}
+                  <b>{nameOf(c)}</b>{' '}
                   <span className="tabular-nums">{clock(c.start)}, {clipSeconds(c).toFixed(1)}s</span>
                   <span className="block text-[15px] text-ink/75">
                     {RATINGS[c.rating - 1][1]}{c.spot ? ', circled' : ''}

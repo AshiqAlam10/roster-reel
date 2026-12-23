@@ -1,12 +1,14 @@
 import { Suspense, lazy, useEffect, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
-import { load, loadSample, openSource, sampleProfile, save } from '../lib/project'
-import type { Profile, Source } from '../lib/project'
+import { load, loadSample, sampleProfile, save } from '../lib/project'
+import type { Profile } from '../lib/project'
 import { POSITIONS } from '../lib/rubric'
 import type { Clip, PositionId } from '../lib/rubric'
+import { useSources } from '../lib/useSources'
 import { AthleteStep } from '../components/AthleteStep'
 import { FootageStep } from '../components/FootageStep'
 import { TagStep } from '../components/TagStep'
+import { Problems } from '../components/ui'
 
 // The video library is only downloaded when someone reaches the last step.
 const ExportStep = lazy(() => import('../components/ExportStep').then((m) => ({ default: m.ExportStep })))
@@ -23,11 +25,9 @@ export function Maker() {
     return position && position in POSITIONS ? { ...saved.profile, position } : saved.profile
   })
   const [clips, setClips] = useState<Clip[]>(sample ? [] : saved.clips)
-  const [sources, setSources] = useState<Source[]>([])
+  const { sources, setSources, errors, setErrors, checking, addFiles, removeSource } = useSources()
   const [logo, setLogo] = useState<ImageBitmap>()
   const [step, setStep] = useState(sample ? 2 : 0)
-  const [errors, setErrors] = useState<string[]>([])
-  const [checking, setChecking] = useState('')
   const [busy, setBusy] = useState(false)
   const sampleAsked = useRef(false)
 
@@ -51,27 +51,6 @@ export function Maker() {
   useEffect(() => {
     window.scrollTo(0, 0)
   }, [step])
-
-  async function addFiles(files: File[]) {
-    setErrors([])
-    const fail = (why: string) => setErrors((old) => [...old, why])
-    for (const f of files) {
-      setChecking(f.name)
-      try {
-        const s = await openSource(f)
-        // Playing a video and re-encoding it are different abilities. Better to find out now than after tagging a match.
-        // If the check itself can't load, carry on: the last step checks again.
-        const why = await import('../lib/render').then((m) => m.problemWith(f), () => undefined)
-        if (why) {
-          URL.revokeObjectURL(s.url)
-          fail(why)
-        } else setSources((old) => (old.some((o) => o.id === s.id) ? old : [...old, s]))
-      } catch (e) {
-        fail((e as Error).message)
-      }
-    }
-    setChecking('')
-  }
 
   const mayLeave = () => !busy || confirm('Stop making this reel? Your plays are saved.')
 
@@ -109,11 +88,7 @@ export function Maker() {
       </header>
 
       <main className="mx-auto w-full max-w-5xl flex-1 px-4 pb-32 pt-6">
-        {errors.length > 0 && (
-          <div role="alert" className="mb-5 grid gap-2 border-l-4 border-alert bg-white p-3 text-alert">
-            {errors.map((e) => <p key={e} className="wrap-anywhere">{e}</p>)}
-          </div>
-        )}
+        <Problems list={errors} />
         {step === 0 && <AthleteStep profile={profile} onChange={setProfile} logo={logo} onLogo={setLogo} />}
         {step === 1 && (
           <FootageStep
@@ -122,7 +97,7 @@ export function Maker() {
             checking={checking}
             onAdd={addFiles}
             onRemove={(id) => {
-              setSources((old) => old.filter((s) => s.id !== id))
+              removeSource(id)
               setClips((old) => old.filter((c) => c.sourceId !== id))
             }}
           />

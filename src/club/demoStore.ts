@@ -1,7 +1,10 @@
 import { PlainError } from '../lib/problems'
+import { SAMPLE_ID, cleanClips, sampleClips } from '../lib/project'
 import { emptyAthlete, seasonOf } from '../lib/roster'
 import type { AthleteDetails } from '../lib/roster'
-import type { Athlete, ClubStore, MyClub, Team } from './store'
+import type { Clip } from '../lib/rubric'
+import { isOpenReel } from './store'
+import type { Athlete, ClubStore, MyClub, Reel, Team } from './store'
 
 // An invented club with invented athletes, kept in memory. Reloading the page starts it again.
 // The numbers match the blue team in the animated sample match, so it can be tagged for real.
@@ -14,6 +17,7 @@ const player = (jersey: string, firstName: string, lastName: string, position: A
 })
 
 export function createDemoStore(): ClubStore {
+  const newId = () => crypto.randomUUID()
   const season = seasonOf(new Date())
   const clubs: MyClub[] = [{ id: DEMO_CLUB, name: 'Saltmarsh Demo VBC', color: '#17387f', role: 'director' }]
   const teams: Team[] = [
@@ -39,12 +43,21 @@ export function createDemoStore(): ClubStore {
     ]),
   ]
 
+  // A few plays are already marked, so there's something to make a reel from. The rest are left to tag.
+  const play = (skill: Clip['skill'], start: number, end: number): Clip => ({ id: newId(), sourceId: SAMPLE_ID, skill, start, end, rating: 2 })
+  const draft = (athleteId: string, clips: Clip[]): Reel => ({ id: newId(), athleteId, season, status: 'draft', clips })
+  // Newest first.
+  let reels: Reel[] = [
+    draft('blue-7', sampleClips(SAMPLE_ID)),
+    draft('blue-11', [play('set', 3.6, 8.2), play('set', 9.4, 14.2), play('set', 22.4, 27)]),
+    draft('blue-2', [play('attack', 4.6, 8.8)]),
+  ]
+
   const find = <T extends { id: string }>(list: T[], id: string): T => {
     const hit = list.find((x) => x.id === id)
     if (!hit) throw new PlainError(NOBODY)
     return hit
   }
-  const newId = () => crypto.randomUUID()
   const uniqueTeam = (clubId: string, name: string, season: string, except?: string) => {
     if (teams.some((t) => t.id !== except && t.clubId === clubId && t.name === name && t.season === season))
       throw new PlainError(`There’s already a team called ${name} in ${season}.`)
@@ -93,6 +106,18 @@ export function createDemoStore(): ClubStore {
     updateAthlete: async (id, change) => void Object.assign(find(athletes, id), change),
     async removeAthlete(id) {
       athletes = athletes.filter((a) => a.id !== id)
+      reels = reels.filter((r) => r.athleteId !== id)
+    },
+
+    async reels(clubId) {
+      const mine = new Set(athletes.filter((a) => a.clubId === clubId).map((a) => a.id))
+      return structuredClone(reels.filter((r) => mine.has(r.athleteId)))
+    },
+    async savePlan(athleteId, season, clips) {
+      find(athletes, athleteId)
+      const latest = reels.find((r) => r.athleteId === athleteId)
+      if (isOpenReel(latest, season)) latest.clips = cleanClips(clips)
+      else reels = [{ id: newId(), athleteId, season, status: 'draft', clips: cleanClips(clips) }, ...reels]
     },
   }
 }

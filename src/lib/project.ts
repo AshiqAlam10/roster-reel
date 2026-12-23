@@ -14,6 +14,9 @@ export interface Profile {
   contact: string
 }
 
+export const reelFileName = (p: Profile, prefix = '') =>
+  `${prefix}${p.firstName}-${p.lastName}-reel`.replace(/[^\p{L}\p{N}-]+/gu, '-') + '.mp4'
+
 export interface Source {
   /** name + size, so tags come back when the same file is picked again */
   id: string
@@ -47,7 +50,12 @@ export function cleanClips(raw: unknown): Clip[] {
       num(c.start) && num(c.end) && c.start >= 0 && c.end > c.start && [1, 2, 3].includes(c.rating)
     if (!good) return []
     const { id, sourceId, skill, start, end, rating, spot } = c
-    return [{ id, sourceId, skill, start, end, rating, ...(num(spot?.x) && num(spot?.y) && { spot: { x: spot.x, y: spot.y } }) }]
+    // Rounded to keep saved plans small. Nobody can see a hundredth of a second.
+    const at = (n: number, places: number) => Number(n.toFixed(places))
+    return [{
+      id, sourceId, skill, start: at(start, 2), end: at(end, 2), rating,
+      ...(num(spot?.x) && num(spot?.y) && { spot: { x: at(spot.x, 3), y: at(spot.y, 3) } }),
+    }]
   })
 }
 
@@ -105,6 +113,8 @@ export function openSource(file: File): Promise<Source> {
 
 // The sample is an animation (scripts/make_sample.py), not footage of real people.
 const SAMPLE_NAME = 'sample-match.mp4'
+/** The id openSource() gives the sample, so saved plays can point at it before it's loaded. */
+export const SAMPLE_ID = `${SAMPLE_NAME}:1826532`
 export const sampleProfile: Profile = {
   firstName: 'Sample',
   lastName: 'Athlete',
@@ -121,18 +131,19 @@ export async function loadSample(): Promise<{ source: Source; clips: Clip[] }> {
   const res = await fetch(`/${SAMPLE_NAME}`)
   if (!res.ok) throw new Error('The sample match didn’t load. Check your connection and try again.')
   const source = await openSource(new File([await res.blob()], SAMPLE_NAME, { type: 'video/mp4' }))
+  return { source, clips: sampleClips(source.id) }
+}
+
+export function sampleClips(sourceId: string): Clip[] {
   const c = (id: string, skill: Clip['skill'], start: number, end: number, rating: Clip['rating'], x: number, y: number): Clip => ({
-    id: `sample-${id}`, sourceId: source.id, skill, start, end, rating, spot: { x, y },
+    id: `sample-${id}`, sourceId, skill, start, end, rating, spot: { x, y },
   })
-  return {
-    source,
-    clips: [
-      c('1', 'attack', 11.9, 14.9, 3, 0.3, 0.63),
-      c('2', 'block', 17.6, 21, 2, 0.285, 0.635),
-      c('3', 'dig', 27.2, 30.6, 3, 0.285, 0.635),
-      c('4', 'attack', 30.7, 33.2, 2, 0.305, 0.61),
-      c('5', 'serve', 34, 37, 1, 0.285, 0.635),
-      c('6', 'receive', 9, 11.9, 2, 0.285, 0.635),
-    ],
-  }
+  return [
+    c('1', 'attack', 11.9, 14.9, 3, 0.3, 0.63),
+    c('2', 'block', 17.6, 21, 2, 0.285, 0.635),
+    c('3', 'dig', 27.2, 30.6, 3, 0.285, 0.635),
+    c('4', 'attack', 30.7, 33.2, 2, 0.305, 0.61),
+    c('5', 'serve', 34, 37, 1, 0.285, 0.635),
+    c('6', 'receive', 9, 11.9, 2, 0.285, 0.635),
+  ]
 }

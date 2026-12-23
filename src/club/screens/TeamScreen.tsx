@@ -31,6 +31,7 @@ export function TeamScreen() {
       <h1 className="text-3xl wrap-anywhere">{team.name}</h1>
       <p className="mt-1">{team.season}</p>
       <div className="mt-5 flex flex-wrap gap-3">
+        {athletes.length > 0 && <Link className="btn-go" to={`${base}/team/${team.id}/tag`}>Tag a match</Link>}
         <Link className={athletes.length ? 'btn-line' : 'btn-go'} to={`${base}/team/${team.id}/add`}>Add athletes</Link>
         <button className="btn px-2 text-zone underline" aria-expanded={editing} onClick={() => setEditing(!editing)}>Edit team</button>
       </div>

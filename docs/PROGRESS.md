@@ -7,8 +7,8 @@ For whoever picks this up next: read `CLAUDE.md`, then this file, then `docs/DEC
 | 0. Starter running and pushed | Done. Netlify is left for the owner, last step of `HUMAN_TODO.md` |
 | 1. Harden the maker | Done in desktop Chrome. Not tested on a real phone |
 | 2. Clubs and rosters | Done in the demo, and the Supabase version passes against a local Postgres and PostgREST. Not tested on a real Supabase project |
-| 3. Roster mode | Next |
-| 4. Families and consent | |
+| 3. Roster mode | Done in the demo, and saving plays passes against a local Postgres and PostgREST. Not tested on a phone |
+| 4. Families and consent | Next |
 | 5. Approval and public page | |
 | 6. Launch | |
 
