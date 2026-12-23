@@ -1,0 +1,35 @@
+@import 'tailwindcss';
+
+@theme {
+  --font-sans: 'Archivo Variable', system-ui, sans-serif;
+  --color-zone: #0b5d55;      /* free zone around the court */
+  --color-zone-deep: #084840;
+  --color-court: #f2994a;     /* court surface */
+  --color-ball: #ffd93d;      /* the one thing to press next */
+  --color-ink: #0d2321;
+  --color-mist: #e6efed;      /* work surface */
+  --color-line: #b5c9c5;
+  --color-alert: #a8231c;
+}
+
+@layer base {
+  html { -webkit-text-size-adjust: 100%; }
+  body { background: var(--color-mist); color: var(--color-ink); font-size: 17px; line-height: 1.5; }
+  button, a, input, select { touch-action: manipulation; }
+  button { cursor: pointer; }
+  :focus-visible { outline: 3px solid var(--color-ball); outline-offset: 2px; box-shadow: 0 0 0 6px var(--color-ink); }
+  progress { appearance: none; border: 0; background: white; }
+  progress::-webkit-progress-bar { background: white; }
+  progress::-webkit-progress-value { background: var(--color-zone); }
+  progress::-moz-progress-bar { background: var(--color-zone); }
+  h1, h2, .jersey { font-stretch: 125%; font-weight: 800; line-height: 1.05; letter-spacing: -0.015em; text-wrap: balance; }
+}
+
+@layer components {
+  .field { @apply block w-full min-h-12 border-2 border-line bg-white px-3 text-[17px]; }
+  .btn, .btn-go, .btn-line { @apply inline-flex min-h-12 items-center justify-center px-5 font-bold no-underline; }
+  .btn:disabled, .btn-go:disabled, .btn-line:disabled { @apply cursor-not-allowed opacity-45; }
+  .btn-go { @apply bg-ball text-ink; }
+  .btn-line { @apply border-2 border-zone bg-white text-zone; }
+  .btn-key { @apply inline-flex min-h-12 min-w-12 items-center justify-center bg-white px-3 font-semibold text-ink border-2 border-line; }
+}

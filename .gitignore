@@ -1,0 +1,10 @@
+node_modules
+dist
+.env*
+!.env.example
+.DS_Store
+.netlify
+# Browser test output
+test-results
+playwright-report
+.superpowers

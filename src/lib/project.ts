@@ -1,0 +1,110 @@
+import type { Clip, PositionId } from './rubric'
+
+export interface Profile {
+  firstName: string
+  lastName: string
+  jersey: string
+  position: PositionId
+  gradYear: string
+  height: string
+  club: string
+  clubColor: string
+  contact: string
+}
+
+export interface Source {
+  /** name + size, so tags come back when the same file is picked again */
+  id: string
+  name: string
+  file: File
+  url: string
+  duration: number
+}
+
+export const emptyProfile: Profile = {
+  firstName: '',
+  lastName: '',
+  jersey: '',
+  position: 'OH',
+  gradYear: '',
+  height: '',
+  club: '',
+  clubColor: '#17387f',
+  contact: '',
+}
+
+const KEY = 'rosterreel:v1'
+export interface Saved {
+  profile: Profile
+  clips: Clip[]
+}
+
+export function load(): Saved {
+  try {
+    const raw = JSON.parse(localStorage.getItem(KEY) ?? 'null')
+    if (raw) return { profile: { ...emptyProfile, ...raw.profile }, clips: raw.clips ?? [] }
+  } catch {
+    // Private browsing or damaged data: start fresh.
+  }
+  return { profile: emptyProfile, clips: [] }
+}
+
+export function save(state: Saved) {
+  try {
+    localStorage.setItem(KEY, JSON.stringify(state))
+  } catch {
+    // Nothing useful to do; the session still works.
+  }
+}
+
+export function openSource(file: File): Promise<Source> {
+  const url = URL.createObjectURL(file)
+  return new Promise((resolve, reject) => {
+    const v = document.createElement('video')
+    v.preload = 'metadata'
+    v.muted = true
+    v.onloadedmetadata = () => {
+      if (!v.videoWidth || !Number.isFinite(v.duration)) return v.onerror?.('')
+      resolve({ id: `${file.name}:${file.size}`, name: file.name, file, url, duration: v.duration })
+    }
+    v.onerror = () => {
+      URL.revokeObjectURL(url)
+      reject(new Error(`This browser can’t play ${file.name}. Convert it to an H.264 MP4 and try again.`))
+    }
+    v.src = url
+  })
+}
+
+// The sample is an animation (scripts/make_sample.py), not footage of real people.
+const SAMPLE_NAME = 'sample-match.mp4'
+export const sampleProfile: Profile = {
+  firstName: 'Sample',
+  lastName: 'Athlete',
+  jersey: '7',
+  position: 'OH',
+  gradYear: '2028',
+  height: '5′11″',
+  club: 'Demo Volleyball Club',
+  clubColor: '#17387f',
+  contact: 'coach@example.com',
+}
+
+export async function loadSample(): Promise<{ source: Source; clips: Clip[] }> {
+  const res = await fetch(`/${SAMPLE_NAME}`)
+  if (!res.ok) throw new Error('The sample match didn’t load. Check your connection and try again.')
+  const source = await openSource(new File([await res.blob()], SAMPLE_NAME, { type: 'video/mp4' }))
+  const c = (id: string, skill: Clip['skill'], start: number, end: number, rating: Clip['rating'], x: number, y: number): Clip => ({
+    id: `sample-${id}`, sourceId: source.id, skill, start, end, rating, spot: { x, y },
+  })
+  return {
+    source,
+    clips: [
+      c('1', 'attack', 11.9, 14.9, 3, 0.3, 0.63),
+      c('2', 'block', 17.6, 21, 2, 0.285, 0.635),
+      c('3', 'dig', 27.2, 30.6, 3, 0.285, 0.635),
+      c('4', 'attack', 30.7, 33.2, 2, 0.305, 0.61),
+      c('5', 'serve', 34, 37, 1, 0.285, 0.635),
+      c('6', 'receive', 9, 11.9, 2, 0.285, 0.635),
+    ],
+  }
+}
