@@ -9,9 +9,9 @@ Work on branches after this. Each pull request gets its own free preview link. E
 
 ## Part 2: Supabase (from Phase 2)
 1. Create a free project. You can have two active, so pause an old one if you need the slot.
-2. In the SQL editor, run `supabase/migrations/0001_init.sql`, then `0002_logos.sql`. Run each once.
+2. In the SQL editor, run every file in `supabase/migrations` in number order, starting with `0001_init.sql`. Run each once.
 3. Turn on Google under the authentication providers. It asks for a client ID and secret from Google Cloud, which is free. Use Google rather than email links: Supabase's built-in email is meant for testing and is tightly rate limited.
-4. In the authentication URL settings, set the site URL to your Netlify address and add `http://localhost:5173`.
+4. In the authentication URL settings, set the site URL to your Netlify address and add these redirect URLs, stars included: `https://<your-site>.netlify.app/**` and `http://localhost:5173/**`. Sign-in returns people to the page they started from, so the plain address isn’t enough.
 5. Copy `.env.example` to `.env.local` and fill in the project URL and **publishable** key. Add the same two to Netlify's environment variables. Never use the secret key here.
 6. Run Supabase's security advisor and fix anything it flags.
 

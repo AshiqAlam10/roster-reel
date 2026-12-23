@@ -1,19 +1,9 @@
 import { useState } from 'react'
-import type { ReactNode } from 'react'
 import type { Profile } from '../lib/project'
 import { inkOn } from '../lib/color'
 import { POSITIONS } from '../lib/rubric'
 import type { PositionId } from '../lib/rubric'
-
-function Field({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
-  return (
-    <label className="block">
-      <span className="mb-1 block font-semibold">{label}</span>
-      {children}
-      {hint && <span className="mt-1 block text-[15px] text-ink/75">{hint}</span>}
-    </label>
-  )
-}
+import { Field } from './ui'
 
 interface Props {
   profile: Profile

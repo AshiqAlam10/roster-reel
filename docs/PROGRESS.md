@@ -6,8 +6,8 @@ For whoever picks this up next: read `CLAUDE.md`, then this file, then `docs/DEC
 |---|---|
 | 0. Starter running and pushed | Done. Netlify is left for the owner, last step of `HUMAN_TODO.md` |
 | 1. Harden the maker | Done in desktop Chrome. Not tested on a real phone |
-| 2. Clubs and rosters | Next |
-| 3. Roster mode | |
+| 2. Clubs and rosters | Done in the demo, and the Supabase version passes against a local Postgres and PostgREST. Not tested on a real Supabase project |
+| 3. Roster mode | Next |
 | 4. Families and consent | |
 | 5. Approval and public page | |
 | 6. Launch | |
@@ -17,11 +17,20 @@ For whoever picks this up next: read `CLAUDE.md`, then this file, then `docs/DEC
 - `npm run build`: type-check and build
 - `npm run e2e`: real flows in installed Chrome at 390px and 1280px, plus a check for sideways scrolling at 320px. Screenshots go to `.shots`. The failure tests make their own videos and need `ffmpeg`.
 
+- `npm run test:api`: the app's real Supabase store against a real Postgres 17 and PostgREST. Needs two programs; see the top of `scripts/api-check.mjs`. Without them, `npm test` shows these tests as skipped.
+- `npm run types`: rebuild the database types after adding a migration. A test fails if you forget.
+
+## How the club side is put together
+- `src/club/store.ts` is the one interface for all club data. `supabaseStore.ts` and `demoStore.ts` are its two versions.
+- `src/club/ClubApp.tsx` picks the version from the address and holds the routes. The demo keeps every page under `/club/demo`.
+- `src/club/screens` never knows which version it's using.
+
 ## Fixed along the way
 - **Every test failed before starting when the terminal opened in `c:\` instead of `C:\`.** VS Code on Windows does this. `scripts/test.mjs` starts Vitest from the real path.
 - **The plays step scrolled sideways at 320px.** The clock moved beside the slider.
 - **The first `git push` failed with a 401 although the sign-in was fine.** GitHub refused the 14 MB pack when it was sent in chunks. `git -c http.postBuffer=52428800 push` fixed it.
 - **A half-copied video exported as a frozen picture and reported success.** It now stops and names the play.
+- **The local API check first showed one club another club's teams.** The migrations were fine. Tables created in Postgres's single-user mode get system ID numbers, and Postgres skips row security on those. The check now loads migrations over a normal connection and refuses to run if row security isn't active.
 
 ## Measured
 | What | Result | How |

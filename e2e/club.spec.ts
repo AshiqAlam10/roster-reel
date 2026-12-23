@@ -1,0 +1,106 @@
+import { expect, test } from '@playwright/test'
+import { checkScreen } from './helpers'
+
+test('the real club side says it is not set up when there is no database', async ({ page }) => {
+  await page.goto('/club')
+  await expect(page.getByRole('heading', { name: 'The club workspace isn’t set up yet' })).toBeVisible()
+  await checkScreen(page, 'club-not-set-up')
+  await page.getByRole('link', { name: 'Open the demo club' }).click()
+  await expect(page.getByText('Everyone here is invented')).toBeVisible()
+})
+
+test('the maker loads no club code or database code', async ({ page }) => {
+  const scripts: string[] = []
+  page.on('request', (r) => r.resourceType() === 'script' && scripts.push(r.url()))
+  await page.goto('/make?sample=1')
+  await expect(page.getByText('6 plays marked')).toBeVisible()
+  expect(scripts.length).toBeGreaterThan(0)
+  expect(scripts.filter((s) => /club|supabase/i.test(s))).toEqual([])
+})
+
+test('a director adds a team and pastes a 12-player roster', async ({ page }) => {
+  await page.goto('/club/demo')
+  await expect(page.getByRole('heading', { name: 'Teams' })).toBeVisible()
+  await expect(page.getByRole('link', { name: /16 Blue/ })).toContainText('8 athletes')
+  await checkScreen(page, 'club-teams')
+
+  await page.getByLabel('Team name').fill('16 Blue')
+  await page.getByRole('button', { name: 'Add team' }).click()
+  await expect(page.getByRole('alert')).toContainText('already a team called 16 Blue')
+  await page.getByLabel('Team name').fill('18 Gold')
+  await page.getByRole('button', { name: 'Add team' }).click()
+
+  await expect(page.getByRole('heading', { name: 'Add athletes to 18 Gold' })).toBeVisible()
+  const good = Array.from({ length: 11 }, (_, i) => `${i + 1}, Player${i + 1}, Invented, ${['S', 'OH', 'MB', 'RS', 'Libero'][i % 5]}, 2028`)
+  await page.getByLabel(/Roster/).fill(['Number, First, Last, Position, Grad year', ...good, '3, Double, Number, OH, 2028'].join('\n'))
+  await expect(page.getByText('Number 3 is already on this team.')).toBeVisible()
+  await expect(page.getByText('1 line needs fixing')).toBeVisible()
+  await checkScreen(page, 'club-paste')
+  await page.getByRole('button', { name: 'Add 11 athletes' }).click()
+  await expect(page.getByLabel(/Roster/)).toHaveValue('3, Double, Number, OH, 2028')
+  await page.getByLabel(/Roster/).fill('33, Double, Number, OH, 2028')
+  await page.getByRole('button', { name: 'Add 1 athlete' }).click()
+  await expect(page.getByRole('heading', { name: '18 Gold' })).toBeVisible()
+  await expect(page.getByRole('main').getByRole('listitem')).toHaveCount(12)
+  await checkScreen(page, 'club-team')
+})
+
+test('one athlete can be added, edited, moved and deleted', async ({ page }) => {
+  await page.goto('/club/demo/saltmarsh/team/white/add')
+  await page.getByRole('button', { name: 'One at a time' }).click()
+  await page.getByLabel('First name').fill('Nell')
+  await page.getByLabel('Last name').fill('Harrowgate')
+  await page.getByLabel('Jersey number').fill('3')
+  await expect(page.getByRole('alert')).toContainText('Number 3 is already on this team')
+  await page.getByLabel('Jersey number').fill('21')
+  await checkScreen(page, 'club-add-one')
+  await page.getByRole('button', { name: 'Add athlete', exact: true }).click()
+  await expect(page.getByText('Nell Harrowgate added.')).toBeVisible()
+  await page.getByRole('button', { name: 'Done' }).click()
+
+  await page.getByRole('link', { name: /Nell Harrowgate/ }).click()
+  await page.getByLabel('Height').fill('5′7″')
+  await page.getByRole('combobox', { name: 'Team' }).selectOption('blue')
+  await page.getByRole('button', { name: 'Save details' }).click()
+  await expect(page.getByText('Saved.')).toBeVisible()
+  await expect(page.getByText('Outside hitter, 16 Blue')).toBeVisible()
+  await checkScreen(page, 'club-athlete')
+
+  page.once('dialog', (d) => d.accept())
+  await page.getByRole('button', { name: 'Delete athlete' }).click()
+  await expect(page.getByRole('heading', { name: '16 Blue' })).toBeVisible()
+  await expect(page.getByText('Nell Harrowgate')).toHaveCount(0)
+})
+
+test('the club’s name, color and logo can change, and a team can be removed', async ({ page }) => {
+  await page.goto('/club/demo/saltmarsh/settings')
+  await page.getByLabel('Club name').fill('Saltmarsh Renamed VBC')
+  await page.getByLabel('Club color').fill('#ffcc00')
+  await page.getByRole('button', { name: 'Save name and color' }).click()
+  await expect(page.getByText('Saved.')).toBeVisible()
+  await expect(page.getByRole('banner')).toContainText('Saltmarsh Renamed VBC')
+  await page.getByLabel('Add a logo').setInputFiles({ name: 'bad.png', mimeType: 'image/png', buffer: Buffer.from('not an image') })
+  await expect(page.getByRole('alert')).toContainText('couldn’t be opened')
+  await page.getByLabel('Add a logo').setInputFiles('e2e/logo.png')
+  await expect(page.getByRole('img', { name: 'Club logo' })).toBeVisible()
+  await checkScreen(page, 'club-settings')
+
+  await page.getByRole('link', { name: 'Teams' }).click()
+  await page.getByRole('link', { name: /14 White/ }).click()
+  await page.getByRole('button', { name: 'Edit team' }).click()
+  page.once('dialog', (d) => d.accept())
+  await page.getByRole('button', { name: 'Remove team' }).click()
+  await expect(page.getByRole('heading', { name: 'Not on a team' })).toBeVisible()
+  await expect(page.getByRole('link', { name: /Etta Windlestone/ })).toBeVisible()
+})
+
+test('a second club can be created and starts empty', async ({ page }) => {
+  await page.goto('/club/demo/new')
+  await checkScreen(page, 'club-new')
+  await page.getByLabel('Club name').fill('Second Demo Club')
+  await page.getByRole('button', { name: 'Create club' }).click()
+  await expect(page.getByText('Add your first team')).toBeVisible()
+  await page.getByRole('link', { name: 'Second Demo Club' }).click()
+  await expect(page.getByRole('heading', { name: 'Your clubs' })).toBeVisible()
+  await checkScreen(page, 'club-list')
+})

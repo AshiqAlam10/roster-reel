@@ -26,3 +26,12 @@ For anything that fails, write down the phone, browser version, the file's size 
 
 ## Ask a volleyball coach
 Have one college or club coach correct the numbers and tips in `src/lib/rubric.ts`. Don't describe the ordering as coach-validated until a named coach has.
+
+## Set up Supabase and Google sign-in
+Follow `DEPLOY.md`, part 2. Until then `/club` says it isn't set up, and everything else works.
+
+Then check these, because only a real project can prove them:
+1. Sign in with Google. You should land back on the page you started from.
+2. Create a club, add a logo, and reload. The logo should still be there. Storage has never been tested against real Supabase.
+3. Paste a 12-player roster on your phone.
+4. Sign in with a second Google account. It should see no club and no athletes.

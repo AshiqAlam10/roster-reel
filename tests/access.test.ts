@@ -1,9 +1,9 @@
 // Runs the real migrations on an in-memory Postgres and tries to break the rules.
-import { PGlite } from '@electric-sql/pglite'
-import { readFileSync } from 'node:fs'
+import type { PGlite } from '@electric-sql/pglite'
 import { beforeAll, expect, it } from 'vitest'
+import { openDatabase } from './database'
 
-const db = new PGlite()
+let db: PGlite
 const id = (n: number) => `00000000-0000-0000-0000-00000000000${n}`
 const [director, coach, parent, athlete, stranger] = [1, 2, 3, 4, 5].map(id)
 const YT = 'https://youtu.be/abcdefghijk'
@@ -21,20 +21,8 @@ let club: string, other: string, kid: string, share: string, reel: string
 const profile = async () => (await as<{ p: any }>(null, 'select public.get_public_profile($1) p', [share]))[0]?.p ?? null
 
 beforeAll(async () => {
-  // Stand-ins for what Supabase already provides.
-  await db.exec(`
-    create role anon; create role authenticated;
-    create schema auth; create table auth.users (id uuid primary key);
-    create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.user', true), '')::uuid $$;
-    grant usage on schema auth to anon, authenticated; grant execute on function auth.uid() to anon, authenticated;
-    create schema storage;
-    create table storage.buckets (id text primary key, name text, public bool, file_size_limit bigint, allowed_mime_types text[]);
-    create table storage.objects (bucket_id text, name text);
-    alter table storage.objects enable row level security;
-    create function storage.foldername(name text) returns text[] language sql as $$ select (string_to_array(name, '/'))[1:array_length(string_to_array(name, '/'), 1) - 1] $$;
-    grant usage on schema storage to authenticated; grant all on storage.objects to authenticated; grant execute on function storage.foldername(text) to authenticated;
-    insert into auth.users select ('00000000-0000-0000-0000-00000000000' || g)::uuid from generate_series(1, 5) g;`)
-  for (const f of ['0001_init', '0002_logos']) await db.exec(readFileSync(`supabase/migrations/${f}.sql`, 'utf8'))
+  db = await openDatabase()
+  await db.exec(`insert into auth.users select ('00000000-0000-0000-0000-00000000000' || g)::uuid, 'user' || g || '@example.com' from generate_series(1, 5) g;`)
 
   club = (await as<any>(director, `select public.create_club('Harbor VBC') v`))[0].v
   other = (await as<any>(stranger, `select public.create_club('Rival VBC') v`))[0].v
@@ -109,4 +97,16 @@ it('lets only directors upload their own club logo', async () => {
   await put(director, club)
   await expect(put(coach, club)).rejects.toThrow(/row-level security/)
   await expect(put(director, other)).rejects.toThrow(/row-level security/)
+})
+
+it('gives visitors exactly one function and no tables, and leaves no table without row security', async () => {
+  const open = await db.query<{ name: string }>(`
+    select p.proname as name from pg_proc p where p.pronamespace = 'public'::regnamespace and has_function_privilege('anon', p.oid, 'execute')`)
+  expect(open.rows.map((r) => r.name)).toEqual(['get_public_profile'])
+  const tables = await db.query<{ name: string; secured: boolean; visitor: boolean }>(`
+    select c.relname as name, c.relrowsecurity as secured,
+      has_table_privilege('anon', c.oid, 'select, insert, update, delete') as visitor
+    from pg_class c where c.relnamespace = 'public'::regnamespace and c.relkind in ('r', 'v', 'm')`)
+  expect(tables.rows.length).toBeGreaterThan(7)
+  expect(tables.rows.filter((t) => !t.secured || t.visitor)).toEqual([])
 })
