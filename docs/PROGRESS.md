@@ -8,8 +8,8 @@ For whoever picks this up next: read `CLAUDE.md`, then this file, then `docs/DEC
 | 1. Harden the maker | Done in desktop Chrome. Not tested on a real phone |
 | 2. Clubs and rosters | Done in the demo, and the Supabase version passes against a local Postgres and PostgREST. Not tested on a real Supabase project |
 | 3. Roster mode | Done in the demo, and saving plays passes against a local Postgres and PostgREST. Not tested on a phone |
-| 4. Families and consent | Next |
-| 5. Approval and public page | |
+| 4. Families and consent | Done in the demo, and the Supabase version passes against a local Postgres and PostgREST. Google sign-in has never been run |
+| 5. Approval and public page | Next |
 | 6. Launch | |
 
 ## How to check things
@@ -31,6 +31,8 @@ For whoever picks this up next: read `CLAUDE.md`, then this file, then `docs/DEC
 - **The first `git push` failed with a 401 although the sign-in was fine.** GitHub refused the 14 MB pack when it was sent in chunks. `git -c http.postBuffer=52428800 push` fixed it.
 - **A half-copied video exported as a frozen picture and reported success.** It now stops and names the play.
 - **The local API check first showed one club another club's teams.** The migrations were fine. Tables created in Postgres's single-user mode get system ID numbers, and Postgres skips row security on those. The check now loads migrations over a normal connection and refuses to run if row security isn't active.
+- **A club could lock in consent.** Removing a guardian left their consent active with nobody able to withdraw it. `0003_families.sql` ends it.
+- **Accepting some invites silently did nothing** and used up the link. They now work, or say why and stay usable.
 
 ## Measured
 | What | Result | How |

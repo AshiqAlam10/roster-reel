@@ -4,12 +4,14 @@ import { emptyAthlete, seasonOf } from '../lib/roster'
 import type { AthleteDetails } from '../lib/roster'
 import type { Clip } from '../lib/rubric'
 import { isOpenReel } from './store'
-import type { Athlete, ClubStore, MyClub, Reel, Team } from './store'
+import type { Athlete, ClubStore, FamilyMember, Invite, MyClub, Reel, StaffMember, Team } from './store'
 
 // An invented club with invented athletes, kept in memory. Reloading the page starts it again.
 // The numbers match the blue team in the animated sample match, so it can be tagged for real.
 
 export const DEMO_CLUB = 'saltmarsh'
+const ME = 'director@example.com'
+const PARENT = 'parent'
 const NOBODY = 'That isn’t in the demo any more. Reload the page to start the demo again.'
 
 const player = (jersey: string, firstName: string, lastName: string, position: Athlete['position'], gradYear: string, height: string): AthleteDetails => ({
@@ -53,6 +55,26 @@ export function createDemoStore(): ClubStore {
     draft('blue-2', [play('attack', 4.6, 8.8)]),
   ]
 
+  const staff: (StaffMember & { clubId: string })[] = [
+    { clubId: DEMO_CLUB, userId: 'director', role: 'director', email: ME },
+    { clubId: DEMO_CLUB, userId: 'coach', role: 'coach', email: 'coach@example.com' },
+  ]
+  const invites: (Invite & { clubId: string; token: string })[] = []
+  // The visitor plays both sides: the director on club pages, and this parent on family pages.
+  let family: (FamilyMember & { athleteId: string })[] = [
+    { athleteId: 'blue-7', userId: PARENT, relation: 'guardian', email: 'parent@example.com' },
+    { athleteId: 'blue-7', userId: 'juno', relation: 'athlete' },
+    { athleteId: 'blue-11', userId: 'other-parent', relation: 'guardian', email: 'another.parent@example.com' },
+  ]
+  /** Athlete id to the date consent was given. */
+  const consents = new Map<string, string>([['blue-11', new Date().toISOString()]])
+
+  function invite(clubId: string, as: Invite['as'], athleteId?: string) {
+    const token = (newId() + newId()).replaceAll('-', '')
+    invites.push({ id: newId(), clubId, as, athleteId, token, expiresAt: new Date(Date.now() + 14 * 86_400_000).toISOString() })
+    return token
+  }
+
   const find = <T extends { id: string }>(list: T[], id: string): T => {
     const hit = list.find((x) => x.id === id)
     if (!hit) throw new PlainError(NOBODY)
@@ -65,7 +87,7 @@ export function createDemoStore(): ClubStore {
 
   return {
     demo: true,
-    who: async () => 'director@example.com',
+    who: async () => ME,
     onSignInChange: () => () => {},
     signIn: async () => {},
     signOut: async () => {},
@@ -75,6 +97,7 @@ export function createDemoStore(): ClubStore {
       if (clubs.length >= 3) throw new PlainError('You can run up to 3 clubs.')
       const id = newId()
       clubs.push({ id, name, color: '#17387f', role: 'director' })
+      staff.push({ clubId: id, userId: 'director', role: 'director', email: ME })
       return id
     },
     updateClub: async (id, change) => void Object.assign(find(clubs, id), change),
@@ -107,6 +130,8 @@ export function createDemoStore(): ClubStore {
     async removeAthlete(id) {
       athletes = athletes.filter((a) => a.id !== id)
       reels = reels.filter((r) => r.athleteId !== id)
+      family = family.filter((f) => f.athleteId !== id)
+      consents.delete(id)
     },
 
     async reels(clubId) {
@@ -118,6 +143,51 @@ export function createDemoStore(): ClubStore {
       const latest = reels.find((r) => r.athleteId === athleteId)
       if (isOpenReel(latest, season)) latest.clips = cleanClips(clips)
       else reels = [{ id: newId(), athleteId, season, status: 'draft', clips: cleanClips(clips) }, ...reels]
+    },
+    async submitReel(athleteId, videoUrl) {
+      find(athletes, athleteId)
+      const latest = reels.find((r) => r.athleteId === athleteId)
+      if (latest && latest.status !== 'approved') Object.assign(latest, { videoUrl, status: 'in_review' })
+      else reels = [{ id: newId(), athleteId, season: latest?.season ?? season, status: 'in_review', videoUrl, clips: structuredClone(latest?.clips ?? []) }, ...reels]
+    },
+
+    staff: async (clubId) => staff.filter((s) => s.clubId === clubId).map((s) => ({ ...s })),
+    removeStaff: async (clubId, userId) => void staff.splice(staff.findIndex((s) => s.clubId === clubId && s.userId === userId), 1),
+    invites: async (clubId) => invites.filter((i) => i.clubId === clubId).map(({ id, athleteId, as, expiresAt }) => ({ id, athleteId, as, expiresAt })),
+    cancelInvite: async (id) => void invites.splice(invites.indexOf(find(invites, id)), 1),
+    inviteStaff: async (clubId, role) => invite(clubId, role),
+    inviteFamily: async (athleteId, relation) => invite(find(athletes, athleteId).clubId, relation, athleteId),
+    family: async (athleteId) => family.filter((f) => f.athleteId === athleteId).map(({ userId, relation, email }) => ({ userId, relation, email })),
+    async removeFamily(athleteId, userId) {
+      if (family.some((f) => f.athleteId === athleteId && f.userId === userId && f.relation === 'guardian')) consents.delete(athleteId)
+      family = family.filter((f) => !(f.athleteId === athleteId && f.userId === userId))
+    },
+    consented: async (clubId) => athletes.filter((a) => a.clubId === clubId && consents.has(a.id)).map((a) => a.id),
+
+    async acceptInvite(token) {
+      const inv = invites.find((i) => i.token === token)
+      if (!inv) throw new PlainError('This invite has expired or was already used.')
+      if (inv.as === 'director' || inv.as === 'coach') {
+        staff.push({ clubId: inv.clubId, userId: newId(), role: inv.as, email: 'new.coach@example.com' })
+      } else {
+        const had = family.find((f) => f.athleteId === inv.athleteId && f.userId === PARENT)
+        if (had && had.relation !== inv.as) throw new PlainError('This account is already connected to this athlete. Sign in with a different Google account to use this link.')
+        if (!had) family.push({ athleteId: inv.athleteId!, userId: PARENT, relation: inv.as, email: inv.as === 'guardian' ? 'parent@example.com' : undefined })
+      }
+      invites.splice(invites.indexOf(inv), 1)
+      return { clubId: inv.clubId, athleteId: inv.athleteId }
+    },
+    myAthletes: async () =>
+      structuredClone(family.filter((f) => f.userId === PARENT).map((f) => {
+        const athlete = find(athletes, f.athleteId)
+        return {
+          athlete, club: find(clubs, athlete.clubId), relation: f.relation, consentedAt: consents.get(athlete.id), reel: reels.find((r) => r.athleteId === athlete.id),
+        }
+      })),
+    async setConsent(athleteId, allow) {
+      if (!family.some((f) => f.athleteId === athleteId && f.userId === PARENT && f.relation === 'guardian')) throw new PlainError('Only a parent or guardian can change this.')
+      if (!allow) consents.delete(athleteId)
+      else if (!consents.has(athleteId)) consents.set(athleteId, new Date().toISOString())
     },
   }
 }

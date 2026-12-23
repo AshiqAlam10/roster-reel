@@ -6,10 +6,18 @@ import { useStore } from './context'
 import { useLoad } from './hooks'
 
 function DemoStrip() {
+  const { paths } = useStore()
+  const { pathname } = useLocation()
+  const family = pathname.startsWith(paths.family) || pathname.startsWith(paths.join)
   return (
-    <p className="bg-ink py-2 text-[15px] text-white">
-      <span className="mx-auto block max-w-5xl px-4"><b>Demo club.</b> Everyone here is invented.<span className="hidden sm:inline"> Try anything: it all resets when you reload.</span></span>
-    </p>
+    <div className="bg-ink text-[15px] text-white">
+      <div className="mx-auto flex max-w-5xl items-center justify-between gap-4 px-4">
+        <p className="py-2">
+          <b>Demo club.</b> Everyone here is invented.<span className="hidden sm:inline"> Try anything: it all resets when you reload.</span>
+        </p>
+        <Link className="flex min-h-12 shrink-0 items-center font-semibold underline" to={family ? paths.clubs : paths.family}>{family ? 'Club side' : 'Family side'}</Link>
+      </div>
+    </div>
   )
 }
 
@@ -86,7 +94,7 @@ export function ClubShell({ bare }: { bare?: boolean }) {
   const outlet = <Outlet context={{ club, reloadClub: reload } satisfies ClubOutlet} />
   if (bare) return outlet
   const base = paths.club(club.id)
-  const tabs = [['Teams', base], ['Club', `${base}/settings`]]
+  const tabs = [['Teams', base], ...(club.role === 'director' ? [['Staff', `${base}/staff`]] : []), ['Club', `${base}/settings`]]
   // Team and athlete pages belong to the first tab.
   const here = tabs.findLast(([, to]) => pathname.startsWith(to))
   return (

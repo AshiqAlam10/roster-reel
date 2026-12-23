@@ -1,11 +1,13 @@
 import { createClient } from '@supabase/supabase-js'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { PlainError } from '../lib/problems'
+import { CONSENT_VERSION } from '../lib/consent'
 import { cleanClips } from '../lib/project'
+import { seasonOf } from '../lib/roster'
 import type { AthleteDetails } from '../lib/roster'
 import type { Database, Json } from './database.types'
 import { isOpenReel } from './store'
-import type { Athlete, ClubStore, Reel, StaffRole } from './store'
+import type { Athlete, ClubStore, Invite, MyAthlete, Reel, StaffRole } from './store'
 
 type Tables = Database['public']['Tables']
 
@@ -66,6 +68,11 @@ export const connect = (url: string, key: string) => createClient<Database>(url,
 
 export function createSupabaseStore(db: SupabaseClient<Database>): ClubStore {
   const logoUrl = (path: string | null) => (path ? db.storage.from('logos').getPublicUrl(path).data.publicUrl : undefined)
+  const toClub = (c: Pick<Tables['clubs']['Row'], 'id' | 'name' | 'brand_color' | 'logo_path'>) => ({
+    id: c.id, name: c.name, color: c.brand_color, logoUrl: logoUrl(c.logo_path),
+  })
+  const latestReel = async (athleteId: string): Promise<Reel | undefined> =>
+    (await ok(db.from('reels').select('*').eq('athlete_id', athleteId).order('created_at', { ascending: false }).limit(1))).map(toReel)[0]
   const userId = async () => (await db.auth.getSession()).data.session?.user.id
 
   return {
@@ -87,7 +94,7 @@ export function createSupabaseStore(db: SupabaseClient<Database>): ClubStore {
       const me = await userId()
       if (!me) return []
       const rows = await ok(db.from('club_members').select('role, clubs(id, name, brand_color, logo_path)').eq('user_id', me).order('created_at'))
-      return rows.map(({ role, clubs: c }) => ({ id: c.id, name: c.name, color: c.brand_color, logoUrl: logoUrl(c.logo_path), role: role as StaffRole }))
+      return rows.map(({ role, clubs: c }) => ({ ...toClub(c), role: role as StaffRole }))
     },
     createClub: (name) => ok(db.rpc('create_club', { club_name: name })),
     updateClub: (id, { name, color }) => changed(db.from('clubs').update({ name, brand_color: color }).eq('id', id).select('id')),
@@ -122,9 +129,50 @@ export function createSupabaseStore(db: SupabaseClient<Database>): ClubStore {
       (await ok(db.from('reels').select('*, athletes!inner(club_id)').eq('athletes.club_id', clubId).order('created_at', { ascending: false }))).map(toReel),
     async savePlan(athleteId, season, clips) {
       const plan = cleanClips(clips) as unknown as Json
-      const [latest] = (await ok(db.from('reels').select('*').eq('athlete_id', athleteId).order('created_at', { ascending: false }).limit(1))).map(toReel)
+      const latest = await latestReel(athleteId)
       if (isOpenReel(latest, season)) await changed(db.from('reels').update({ clip_plan: plan }).eq('id', latest.id).neq('status', 'approved').select('id'))
       else await ok(db.from('reels').insert({ athlete_id: athleteId, season, clip_plan: plan }))
     },
+    async submitReel(athleteId, videoUrl) {
+      const latest = await latestReel(athleteId)
+      const change = { video_url: videoUrl, status: 'in_review' as const }
+      if (latest && latest.status !== 'approved') return changed(db.from('reels').update(change).eq('id', latest.id).neq('status', 'approved').select('id'))
+      await ok(db.from('reels').insert({
+        athlete_id: athleteId, season: latest?.season ?? seasonOf(new Date()), clip_plan: (latest?.clips ?? []) as unknown as Json, ...change,
+      }))
+    },
+
+    staff: async (clubId) => (await ok(db.rpc('club_staff', { club: clubId }))).map((s) => ({ userId: s.user_id, role: s.role, email: s.email })),
+    removeStaff: (clubId, id) => changed(db.from('club_members').delete().eq('club_id', clubId).eq('user_id', id).select('user_id')),
+    invites: async (clubId) =>
+      (await ok(db.from('invites').select('id, athlete_id, staff_role, relation, expires_at').eq('club_id', clubId).is('used_at', null).gt('expires_at', new Date().toISOString()).order('created_at'))).map((i): Invite => ({
+        id: i.id, athleteId: i.athlete_id ?? undefined, as: (i.staff_role ?? i.relation)!, expiresAt: i.expires_at,
+      })),
+    cancelInvite: (id) => changed(db.from('invites').delete().eq('id', id).select('id')),
+    inviteStaff: (clubId, role) => ok(db.rpc('invite_staff', { club: clubId, as_role: role })),
+    inviteFamily: (athleteId, relation) => ok(db.rpc('invite_family', { athlete: athleteId, as_relation: relation })),
+    family: async (athleteId) =>
+      (await ok(db.rpc('athlete_family', { athlete: athleteId }))).map((f) => ({ userId: f.user_id, relation: f.relation, email: f.email ?? undefined })),
+    removeFamily: (athleteId, id) => changed(db.from('athlete_access').delete().eq('athlete_id', athleteId).eq('user_id', id).select('user_id')),
+    consented: async (clubId) =>
+      (await ok(db.from('consents').select('athlete_id, athletes!inner(club_id)').eq('athletes.club_id', clubId).is('revoked_at', null))).map((c) => c.athlete_id),
+
+    async acceptInvite(token) {
+      const r = (await ok(db.rpc('accept_invite', { token }))) as { club_id: string; athlete_id: string | null }
+      return { clubId: r.club_id, athleteId: r.athlete_id ?? undefined }
+    },
+    async myAthletes() {
+      const me = await userId()
+      if (!me) return []
+      const rows = await ok(db.from('athlete_access')
+        .select('relation, athletes(*, clubs(id, name, brand_color, logo_path), consents(granted_at, revoked_at), reels(*))')
+        .eq('user_id', me).order('created_at'))
+      return rows.map(({ relation, athletes: a }): MyAthlete => ({
+        athlete: toAthlete(a), club: toClub(a.clubs), relation,
+        consentedAt: a.consents.find((c) => !c.revoked_at)?.granted_at,
+        reel: a.reels.sort((x, y) => y.created_at.localeCompare(x.created_at)).map(toReel)[0],
+      }))
+    },
+    setConsent: async (athleteId, allow) => void (await ok(db.rpc('set_consent', { athlete: athleteId, allow, wording: CONSENT_VERSION }))),
   }
 }

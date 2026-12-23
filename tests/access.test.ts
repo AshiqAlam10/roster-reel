@@ -1,6 +1,6 @@
 // Runs the real migrations on an in-memory Postgres and tries to break the rules.
 import type { PGlite } from '@electric-sql/pglite'
-import { beforeAll, expect, it } from 'vitest'
+import { beforeAll, describe, expect, it } from 'vitest'
 import { openDatabase } from './database'
 
 let db: PGlite
@@ -109,4 +109,105 @@ it('gives visitors exactly one function and no tables, and leaves no table witho
     from pg_class c where c.relnamespace = 'public'::regnamespace and c.relkind in ('r', 'v', 'm')`)
   expect(tables.rows.length).toBeGreaterThan(7)
   expect(tables.rows.filter((t) => !t.secured || t.visitor)).toEqual([])
+})
+
+describe('families and staff', () => {
+  const token = async (who: string, sql: string, args: unknown[]) => (await as<any>(who, sql, args))[0].t as string
+  const guardianLink = () => token(director, `select public.invite_family($1, 'guardian') t`, [kid])
+  const accept = async (who: string, t: string) => (await as<any>(who, 'select public.accept_invite($1) r', [t]))[0].r
+  const consent = async () => (await as<any>(coach, 'select 1 from consents where athlete_id = $1 and revoked_at is null', [kid])).length
+
+  it('ends consent when the club removes a guardian, so it can’t be locked in', async () => {
+    await as(coach, `update reels set status = 'approved' where id = $1`, [reel])
+    await as(parent, `select public.set_consent($1, true, 'v1')`, [kid])
+    expect(await profile()).not.toBeNull()
+    await as(coach, 'delete from athlete_access where athlete_id = $1 and user_id = $2', [kid, parent])
+    expect(await profile()).toBeNull()
+    expect(await consent()).toBe(0)
+    await expect(as(parent, `select public.set_consent($1, true, 'v1')`, [kid])).rejects.toThrow(/Only a parent/)
+    expect(await as(parent, 'select id from athletes')).toEqual([])
+    // A new link puts them back, but doesn't bring the old consent with it.
+    expect(await accept(parent, await guardianLink())).toEqual({ club_id: club, athlete_id: kid })
+    expect(await consent()).toBe(0)
+  })
+
+  it('ends consent when a guardian’s account is deleted', async () => {
+    await as(parent, `select public.set_consent($1, true, 'v1')`, [kid])
+    await db.query('begin')
+    await db.query('delete from auth.users where id = $1', [parent])
+    expect((await db.query('select 1 from consents where athlete_id = $1 and revoked_at is null', [kid])).rows).toEqual([])
+    await db.query('rollback')
+    expect(await consent()).toBe(1)
+  })
+
+  it('lets an athlete with consent be deleted, with everything about them', async () => {
+    const other = (await as<any>(coach, `insert into athletes (club_id, first_name, last_name, position) values ($1, 'Gone', 'Soon', 'S') returning id`, [club]))[0].id
+    await accept(parent, await token(coach, `select public.invite_family($1, 'guardian') t`, [other]))
+    await as(parent, `select public.set_consent($1, true, 'v1')`, [other])
+    await as(coach, `insert into reels (athlete_id, season) values ($1, '2026-27')`, [other])
+    await as(coach, 'delete from athletes where id = $1', [other])
+    for (const table of ['consents', 'reels', 'athlete_access', 'invites'])
+      expect((await db.query(`select 1 from ${table} where athlete_id = $1`, [other])).rows).toEqual([])
+  })
+
+  it('doesn’t let an athlete’s own account become their guardian, or use up the link', async () => {
+    const t = await guardianLink()
+    await expect(accept(athlete, t)).rejects.toThrow(/already connected/)
+    await expect(as(athlete, `select public.set_consent($1, true, 'v1')`, [kid])).rejects.toThrow(/Only a parent/)
+    expect((await accept(stranger, t)).athlete_id).toBe(kid)
+    await as(coach, 'delete from athlete_access where user_id = $1', [stranger])
+  })
+
+  it('refuses expired, cancelled and made-up links', async () => {
+    const old = await guardianLink()
+    await db.exec(`update invites set expires_at = now() - interval '1 minute' where used_at is null`)
+    await expect(accept(stranger, old)).rejects.toThrow(/expired/)
+    const cancelled = await guardianLink()
+    await expect(as(parent, 'delete from invites returning id')).resolves.toEqual([])
+    await as(coach, 'delete from invites where used_at is null')
+    await expect(accept(stranger, cancelled)).rejects.toThrow(/expired/)
+    await expect(accept(stranger, 'f'.repeat(64))).rejects.toThrow(/expired/)
+    await expect(as(null, `select public.accept_invite('x')`)).rejects.toThrow(/permission denied/)
+  })
+
+  it('lets a director promote a coach with a new link, and never demotes anyone', async () => {
+    const role = async (who: string) => (await as<any>(director, 'select role from club_members where club_id = $1 and user_id = $2', [club, who]))[0]?.role
+    await accept(director, await token(director, `select public.invite_staff($1, 'coach') t`, [club]))
+    expect(await role(director)).toBe('director')
+    await accept(coach, await token(director, `select public.invite_staff($1, 'director') t`, [club]))
+    expect(await role(coach)).toBe('director')
+    await as(director, 'delete from club_members where club_id = $1 and user_id = $2', [club, coach])
+    expect(await as(coach, 'select id from athletes')).toEqual([])
+    await accept(coach, await token(director, `select public.invite_staff($1, 'coach') t`, [club]))
+    expect(await role(coach)).toBe('coach')
+  })
+
+  it('shows staff emails only to that club’s directors', async () => {
+    const list = await as<any>(director, 'select * from public.club_staff($1)', [club])
+    expect(list.map((s) => [s.role, s.email])).toEqual([['director', 'user1@example.com'], ['coach', 'user2@example.com']])
+    for (const who of [coach, parent, athlete, stranger])
+      expect(await as(who, 'select * from public.club_staff($1)', [club])).toEqual([])
+    await expect(as(null, 'select * from public.club_staff($1)', [club])).rejects.toThrow(/permission denied/)
+  })
+
+  it('shows staff who joined for an athlete, but never the athlete’s own email', async () => {
+    const list = await as<any>(coach, 'select * from public.athlete_family($1)', [kid])
+    expect(list.map((f) => [f.relation, f.email]).sort()).toEqual([['athlete', null], ['guardian', 'user3@example.com']])
+    for (const who of [parent, athlete, stranger])
+      expect(await as(who, 'select * from public.athlete_family($1)', [kid])).toEqual([])
+    await expect(as(null, 'select * from public.athlete_family($1)', [kid])).rejects.toThrow(/permission denied/)
+  })
+
+  it('doesn’t let families touch invites, access or another family’s reels', async () => {
+    await expect(as(parent, `select public.invite_family($1, 'guardian')`, [kid])).rejects.toThrow(/Only club staff/)
+    await expect(as(parent, `insert into athlete_access (athlete_id, user_id, relation) values ($1, $2, 'guardian')`, [kid, stranger])).rejects.toThrow(/permission denied/)
+    expect(await as(parent, 'delete from athlete_access returning athlete_id')).toEqual([])
+    expect(await as(parent, `update athletes set contact_email = 'me@example.com' where id = $1 returning id`, [kid])).toEqual([])
+    const other = (await as<any>(coach, `insert into athletes (club_id, first_name, last_name, position) values ($1, 'Not', 'Yours', 'S') returning id`, [club]))[0].id
+    await expect(as(parent, `insert into reels (athlete_id, season) values ($1, '2026-27')`, [other])).rejects.toThrow(/row-level security/)
+    await expect(as(parent, `insert into reels (athlete_id, season, status, video_url) values ($1, '2026-27', 'approved', $2)`, [kid, YT])).rejects.toThrow(/row-level security/)
+    const draft = (await as<any>(parent, `insert into reels (athlete_id, season, video_url) values ($1, '2026-27', $2) returning id`, [kid, YT]))[0].id
+    await expect(as(parent, 'update reels set athlete_id = $1 where id = $2', [other, draft])).rejects.toThrow(/row-level security/)
+    await as(coach, 'delete from reels where id = $1', [draft])
+  })
 })

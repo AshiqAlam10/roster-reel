@@ -14,7 +14,9 @@ createRoot(document.getElementById('root')!).render(
     <BrowserRouter>
       <Routes>
         <Route path="/make" element={<Maker />} />
-        <Route path="/club/*" element={<Suspense fallback={<p className="p-4">Loading…</p>}><ClubApp /></Suspense>} />
+        {['/club/*', '/family/*', '/join/*'].map((path) => (
+          <Route key={path} path={path} element={<Suspense fallback={<p className="p-4">Loading…</p>}><ClubApp /></Suspense>} />
+        ))}
         <Route path="*" element={<Home />} />
       </Routes>
     </BrowserRouter>

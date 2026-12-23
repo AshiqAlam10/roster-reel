@@ -1,15 +1,19 @@
 import { Fragment, useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
-import { Link, Route, Routes, useLocation } from 'react-router'
+import { Link, Navigate, Route, Routes, useLocation } from 'react-router'
 import { Problem, usePage } from '../components/ui'
 import { StoreContext, useStore } from './context'
 import { createDemoStore } from './demoStore'
 import { useAction, useLoad } from './hooks'
+import { keepInvite } from './invite'
 import type { ClubStore } from './store'
 import { AddAthletes } from './screens/AddAthletes'
 import { AthleteScreen } from './screens/AthleteScreen'
 import { ClubSettings } from './screens/ClubSettings'
 import { Clubs, NewClub } from './screens/Clubs'
+import { FamilyAthlete, FamilyHome } from './screens/Family'
+import { Join } from './screens/Join'
+import { Staff } from './screens/Staff'
 import { TagMatch } from './screens/TagMatch'
 import { TeamScreen } from './screens/TeamScreen'
 import { Teams } from './screens/Teams'
@@ -18,13 +22,28 @@ import { ClubShell, Plain } from './Shell'
 let demoStore: ClubStore | undefined
 
 export default function ClubApp() {
-  const demo = /^\/club\/demo(\/|$)/.test(useLocation().pathname)
+  const { pathname } = useLocation()
+  const demo = /^\/club\/demo(\/|$)/.test(pathname)
+  const [, front, token] = pathname.match(/^((?:\/club\/demo)?\/join)\/([^/]+)/) ?? []
+  if (token) {
+    keepInvite(token)
+    return <Navigate to={front} replace />
+  }
   return demo ? <Demo /> : <Real />
 }
 
 function Demo() {
   const [store] = useState(() => (demoStore ??= createDemoStore()))
-  return <StoreContext value={store}><ClubRoutes under="demo" /></StoreContext>
+  return (
+    <StoreContext value={store}>
+      <Routes>
+        <Route path="demo/family" element={<FamilyHome />} />
+        <Route path="demo/family/:athleteId" element={<FamilyAthlete />} />
+        <Route path="demo/join" element={<Join />} />
+        <Route path="demo/*" element={<ClubRoutes />} />
+      </Routes>
+    </StoreContext>
+  )
 }
 
 const url = import.meta.env.VITE_SUPABASE_URL as string | undefined
@@ -32,6 +51,7 @@ const key = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY as string | undefined
 let realStore: Promise<ClubStore> | undefined
 
 function Real() {
+  const { pathname } = useLocation()
   const [store, setStore] = useState<ClubStore>()
   const [error, setError] = useState(false)
   useEffect(() => {
@@ -45,7 +65,16 @@ function Real() {
   if (!url || !key) return <NotSetUp />
   if (error) return <Plain title="Club workspace"><Problem className="mt-4">The club workspace didn’t load. Check your connection, then reload the page.</Problem></Plain>
   if (!store) return <Plain><p>Loading…</p></Plain>
-  return <StoreContext value={store}><SignedIn><ClubRoutes /></SignedIn></StoreContext>
+  const area = pathname.split('/')[1]
+  return (
+    <StoreContext value={store}>
+      <SignedIn area={area}>
+        {area === 'join' ? <Join />
+          : area === 'family' ? <Routes><Route index element={<FamilyHome />} /><Route path=":athleteId" element={<FamilyAthlete />} /></Routes>
+          : <ClubRoutes />}
+      </SignedIn>
+    </StoreContext>
+  )
 }
 
 function NotSetUp() {
@@ -63,30 +92,37 @@ function NotSetUp() {
   )
 }
 
-function SignedIn({ children }: { children: ReactNode }) {
+const WELCOME: Record<string, [title: string, text: string]> = {
+  join: ['You’ve been invited', 'Sign in with Google to accept. If Google won’t open here, go back to the message, and open the link in Safari or Chrome instead.'],
+  family: ['Sign in to see your athlete', 'Use the Google account you accepted your club’s invite with.'],
+  club: ['Sign in to your club', 'For directors and coaches. If a club sent you an invite link, open that link instead.'],
+}
+
+function SignedIn({ area, children }: { area: string; children: ReactNode }) {
   const { store } = useStore()
   const { data, error, reload } = useLoad(async () => ({ email: await store.who() }), 'who')
   useEffect(() => store.onSignInChange(() => void reload()), [store, reload])
   const { busy, error: failed, run } = useAction()
+  const [title, text] = WELCOME[area] ?? WELCOME.club
   if (!data) return <Plain>{error ? <Problem>{error}</Problem> : <p>Loading…</p>}</Plain>
   // A different account must never see the last one's screens, so everything starts again when it changes.
   if (data.email) return <Fragment key={data.email}>{children}</Fragment>
   return (
-    <Plain title="Sign in to your club">
-      <p className="mt-3">For directors and coaches. If a club sent you an invite link, open that link instead.</p>
+    <Plain title={title}>
+      <p className="mt-3">{text}</p>
       <button className="btn-go mt-6" disabled={busy} onClick={() => void run(() => store.signIn())}>Sign in with Google</button>
       <Problem className="mt-4">{failed}</Problem>
-      <p className="mt-6">
+      {area === 'club' && <p className="mt-6">
         Just want to look? <Link className="font-semibold text-zone underline" to="/club/demo">Open the demo club</Link>. It needs no account.
-      </p>
+      </p>}
     </Plain>
   )
 }
 
-function ClubRoutes({ under }: { under?: string }) {
+function ClubRoutes() {
   return (
     <Routes>
-      <Route path={under}>
+      <Route>
         <Route index element={<Clubs />} />
         <Route path="new" element={<NewClub />} />
         <Route path=":clubId/team/:teamId/tag" element={<ClubShell bare />}>
@@ -97,6 +133,7 @@ function ClubRoutes({ under }: { under?: string }) {
           <Route path="team/:teamId" element={<TeamScreen />} />
           <Route path="team/:teamId/add" element={<AddAthletes />} />
           <Route path="athlete/:athleteId" element={<AthleteScreen />} />
+          <Route path="staff" element={<Staff />} />
           <Route path="settings" element={<ClubSettings />} />
           <Route path="*" element={<Missing />} />
         </Route>

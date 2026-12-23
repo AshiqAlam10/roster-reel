@@ -37,3 +37,15 @@ Choices made where the spec was silent. Newest phase last.
 - **Known limit: two coaches tagging the same team at the same moment.** The last save wins for each athlete.
 - **Cancelling stops the whole batch.** Reels already made stay saved, and one button makes the rest.
 - **If the club logo doesn't load,** the reels are made without it and the page says so.
+
+## Phase 4
+- **Removing a guardian always ends consent,** even if another guardian is still connected. The other one can allow it again in one tap. The safe direction is off.
+- **The consent page shows the athlete's real details,** not just field names, so a parent sees exactly what a stranger would. A test compares the list with what the public function returns.
+- **Each consent stores the wording's version.** Change `CONSENT_VERSION` in `src/lib/consent.ts` whenever the wording changes.
+- **Withdrawing has no "are you sure".** It should be as easy as possible, and it can be undone.
+- **Staff can see a guardian's email, never an athlete's.** They need it to spot a link opened by the wrong person.
+- **An athlete's account can't become its own guardian.** The link stays usable for the right person.
+- **A coach who is also a parent** can be both if they accept the guardian link before joining the staff. The other way round is refused, because staff mustn't be able to consent for a family. A club can remove the parent from staff, let them accept, and invite them back.
+- **Families have one button, "Send for review".** There is no separate saved draft. A reel that has a link but is back in draft was sent back by the club, and the page says so.
+- **In the demo the visitor plays both sides:** the director on club pages and a parent on family pages, with a link to switch.
+- **The invite secret moves out of the address straight away,** before sign-in starts, so Google never sees it. It stays in that tab's session storage until it's used.

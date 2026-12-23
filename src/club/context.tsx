@@ -8,6 +8,8 @@ export function pathsFor(demo: boolean) {
   return {
     clubs: demo ? root : '/club',
     club: (id: string) => `${demo ? root : '/club'}/${id}`,
+    family: `${root}/family`,
+    join: `${root}/join`,
   }
 }
 

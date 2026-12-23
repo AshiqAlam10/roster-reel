@@ -39,6 +39,35 @@ export interface Reel {
   clips: Clip[]
 }
 
+export interface StaffMember {
+  userId: string
+  role: StaffRole
+  email: string
+}
+export type Relation = 'guardian' | 'athlete'
+export interface FamilyMember {
+  userId: string
+  relation: Relation
+  /** Guardians only. An athlete's own email is never shown to staff. */
+  email?: string
+}
+export interface Invite {
+  id: string
+  /** Set for family invites. */
+  athleteId?: string
+  as: StaffRole | Relation
+  expiresAt: string
+}
+/** An athlete as their family sees them. */
+export interface MyAthlete {
+  athlete: Athlete
+  club: Club
+  relation: Relation
+  /** When a guardian allowed the public page, if they have. */
+  consentedAt?: string
+  reel?: Reel
+}
+
 /** More than anyone needs, and safely under the database's size limit for one athlete's plays. */
 export const MAX_PLAYS = 150
 
@@ -78,6 +107,28 @@ export interface ClubStore {
    * if it's a new season, or if the last one is approved: what the public sees never changes by accident.
    */
   savePlan(athleteId: string, season: string, clips: Clip[]): Promise<void>
+  /** Attaches a YouTube link (from youtubeLink) and asks staff to review it. Families and staff can both do this. */
+  submitReel(athleteId: string, videoUrl: string): Promise<void>
+
+  /** Directors only; empty for everyone else. */
+  staff(clubId: string): Promise<StaffMember[]>
+  removeStaff(clubId: string, userId: string): Promise<void>
+  /** Invites that can still be used. */
+  invites(clubId: string): Promise<Invite[]>
+  cancelInvite(id: string): Promise<void>
+  /** Both return the secret part of the link. It's shown once and can't be looked up again. */
+  inviteStaff(clubId: string, role: StaffRole): Promise<string>
+  inviteFamily(athleteId: string, relation: Relation): Promise<string>
+  family(athleteId: string): Promise<FamilyMember[]>
+  /** Removing a guardian also ends any consent for the athlete. */
+  removeFamily(athleteId: string, userId: string): Promise<void>
+  /** Ids of the club's athletes with active consent. */
+  consented(clubId: string): Promise<string[]>
+
+  acceptInvite(token: string): Promise<{ clubId: string; athleteId?: string }>
+  myAthletes(): Promise<MyAthlete[]>
+  /** Guardians only. */
+  setConsent(athleteId: string, allow: boolean): Promise<void>
 }
 
 /** By number, then by name for anyone without one. */

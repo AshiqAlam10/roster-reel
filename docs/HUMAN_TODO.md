@@ -35,3 +35,5 @@ Then check these, because only a real project can prove them:
 2. Create a club, add a logo, and reload. The logo should still be there. Storage has never been tested against real Supabase.
 3. Paste a 12-player roster on your phone.
 4. Sign in with a second Google account. It should see no club and no athletes.
+5. On the athlete's page, invite a parent. Open the link signed in as the second account, on a second phone. The long code should vanish from the address bar, and still be remembered after Google sends you back.
+6. Open the same link from inside WhatsApp or Instagram. Google often refuses to open there. Check that the page's advice makes sense.

@@ -58,6 +58,7 @@ export function NewClub() {
         </div>
         <Problem className="mt-4">{error}</Problem>
         <button className="btn-go mt-6" disabled={busy}>Create club</button>
+        <p className="mt-8">Here for your own athlete? <Link className="font-semibold text-zone underline" to={paths.family}>Go to your athletes</Link></p>
       </form>
     </Page>
   )
