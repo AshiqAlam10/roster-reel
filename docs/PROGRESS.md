@@ -10,7 +10,9 @@ For whoever picks this up next: read `CLAUDE.md`, then this file, then `docs/DEC
 | 3. Roster mode | Done in the demo, and saving plays passes against a local Postgres and PostgREST. Not tested on a phone |
 | 4. Families and consent | Done in the demo, and the Supabase version passes against a local Postgres and PostgREST. Google sign-in has never been run |
 | 5. Approval and public page | Done in the demo, and the Supabase version passes against a local Postgres and PostgREST. The YouTube player and the Netlify `noindex` headers have never been run |
-| 6. Launch | Next |
+| 6. Launch | Done. Speed was measured on a laptop simulating a phone, and the share picture hasn't been tried in a real chat app |
+
+Every phase is built. What's left is in `HUMAN_TODO.md`.
 
 ## How to check things
 - `npm test`: unit tests, and the database rules on an in-memory Postgres
@@ -18,7 +20,7 @@ For whoever picks this up next: read `CLAUDE.md`, then this file, then `docs/DEC
 - `npm run e2e`: real flows in installed Chrome at 390px and 1280px, plus a check for sideways scrolling at 320px. Screenshots go to `.shots`. The failure tests make their own videos and need `ffmpeg`.
 
 - `npm run test:api`: the app's real Supabase store against a real Postgres 17 and PostgREST. Needs two programs; see the top of `scripts/api-check.mjs`. Without them, `npm test` shows these tests as skipped.
-- The browser tests finish sooner with `npm run e2e -- --fully-parallel --workers=6` on a computer with cores to spare.
+- `npm run pictures`: remake the share picture and the README's pictures after a design change. Build first.
 - `npm run types`: rebuild the database types after adding a migration. A test fails if you forget.
 
 ## How the club side is put together
@@ -43,3 +45,5 @@ For whoever picks this up next: read `CLAUDE.md`, then this file, then `docs/DEC
 | Opening a 4.9 GB, two-hour file | 1.9 s | One run, headless Chrome on a Windows laptop. The file was the sample on repeat, padded to size |
 | Exporting 3 plays from it (24 s reel) | 6.4 s | Same run |
 | Network requests other than the page's own files, from opening the sample to downloading the reel | 0 | `e2e/maker.spec.ts`, every run |
+| Lighthouse on a simulated phone, middle of 3 runs | Home 97, maker with the sample 85, demo club 98. Accessibility 100 on all three | Local production build, headless Chrome |
+| Home page download | 189 KB | Same runs |

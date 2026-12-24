@@ -1,13 +1,39 @@
 # Things only you can do
 
-Filled in as the build goes. The order is the order to do them in; the Netlify deploy is last.
+In the order to do them. The Netlify deploy is last.
 
-## Test on real phones
-Nothing in this project has run on a real phone yet. Every check so far used desktop Chrome at phone size.
+You don't need steps 1 to 6 to put the reel maker and the demo club online. If that's all you want for now, go straight to step 7 and skip the parts about Supabase.
 
-Video export needs HTTPS or localhost, so opening the dev server over Wi-Fi isn't enough. Use the Netlify link once it's up, or a deploy preview.
+## 1. Check the name
+"RosterReel" is a working name. Look for an existing trademark and a free domain before you share it widely.
 
-Do this on an iPhone in Safari and an Android phone in Chrome:
+## 2. Ask a volleyball coach
+Have one college or club coach correct the numbers and tips in `src/lib/rubric.ts`. Don't describe the ordering as coach-validated until a named coach has.
+
+## 3. Check any numbers before you publish them
+`SPEC.md` lists market claims that nobody has verified. None of them are used on the site. Check the source before using one in a post or a pitch.
+
+## 4. Before real clubs use it
+- Have a lawyer who knows US youth-privacy rules review the consent page, `/privacy`, and how invites work. Ask whether you also need terms of use.
+- Choose an email address for deletion requests, and set it as `VITE_CONTACT_EMAIL` in step 7. Everyone can see it, so don't use a personal one. Until it's set, the privacy page says there's no contact address yet.
+- Decide how you'll answer those requests. A club can delete an athlete in the app. Deleting an account or a whole club has to be done in the Supabase dashboard.
+
+## 5. Get a Supabase project
+It has to be a project that nothing else uses. **Don't run these migrations in a project that already has an app in it:** the first one removes API access to every table in its `public` schema, which would break the other app.
+
+A free account can have two active projects, and paused ones don't count. Then follow `DEPLOY.md`, part 2, steps 1 and 2. Run all four files in `supabase/migrations`, in order, once each.
+
+## 6. Set up Google sign-in
+Follow `DEPLOY.md`, part 2, step 3. Leave the site address until step 7, when you'll have one.
+
+## 7. Deploy to Netlify, then test it
+1. In Netlify, add a new project from GitHub and pick this repository. `netlify.toml` holds the settings.
+2. If you did steps 5 and 6, add `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` as environment variables. Add `VITE_CONTACT_EMAIL` too if you have one. Never add a secret or service_role key. Then deploy again, because these are read when the site is built.
+3. Put your Netlify address into Supabase, as in `DEPLOY.md`, part 2, step 4.
+4. Paste the site's address into a chat app. The preview should show the court picture.
+
+### Test on real phones
+Nothing in this project has run on a real phone yet. Every check so far used desktop Chrome at phone size. Use an iPhone in Safari and an Android phone in Chrome:
 
 | Try | It should |
 |---|---|
@@ -24,13 +50,9 @@ Do this on an iPhone in Safari and an Android phone in Chrome:
 
 For anything that fails, write down the phone, browser version, the file's size and what you saw, then paste it into the Phase 1 prompt in `BUILD_PLAN.md`.
 
-## Ask a volleyball coach
-Have one college or club coach correct the numbers and tips in `src/lib/rubric.ts`. Don't describe the ordering as coach-validated until a named coach has.
+### Test the club side
+Only a real Supabase project can prove these:
 
-## Set up Supabase and Google sign-in
-Follow `DEPLOY.md`, part 2. Until then `/club` says it isn't set up, and everything else works.
-
-Then check these, because only a real project can prove them:
 1. Sign in with Google. You should land back on the page you started from.
 2. Create a club, add a logo, and reload. The logo should still be there. Storage has never been tested against real Supabase.
 3. Paste a 12-player roster on your phone.

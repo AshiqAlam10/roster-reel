@@ -1,14 +1,11 @@
 import type { ReactNode } from 'react'
 import { Link, useParams } from 'react-router'
-import { usePage } from '../../components/ui'
+import { NoIndex, TopBar, usePage } from '../../components/ui'
 import { inkOn } from '../../lib/color'
 import { POSITIONS } from '../../lib/rubric'
 import { useStore } from '../context'
 import { useLoad } from '../hooks'
 import { ReelPlayer } from '../ReelPlayer'
-
-/** Search engines are asked to stay away from every address like this one, live or not. netlify.toml says it too. */
-const NoIndex = () => <meta name="robots" content="noindex, nofollow" />
 
 export function PublicPage() {
   const { store, paths } = useStore()
@@ -66,7 +63,7 @@ export function PublicPage() {
         <p>Shared by {p.club.name}, with permission from a parent or guardian.</p>
         {store.demo
           ? <p className="mt-2">This is a demo: {p.firstName} is invented. <Link className="font-semibold text-zone underline" to={paths.clubs}>Back to the demo club</Link></p>
-          : <p className="mt-2">Made with <Link className="font-semibold text-zone underline" to="/">RosterReel</Link></p>}
+          : <p className="mt-2">Made with <Link className="font-semibold text-zone underline" to="/">RosterReel</Link>. <Link className="font-semibold text-zone underline" to="/privacy">Privacy</Link></p>}
       </footer>
     </>
   )
@@ -91,9 +88,7 @@ function Message({ title, children }: { title?: string; children: ReactNode }) {
   return (
     <>
       <NoIndex />
-      <header className="bg-zone px-4 py-1.5 text-white">
-        <div className="mx-auto max-w-5xl"><Link to="/" className="inline-flex min-h-12 items-center text-lg font-extrabold">RosterReel</Link></div>
-      </header>
+      <TopBar />
       <main className="mx-auto max-w-5xl px-4 pb-16 pt-10">
         {title && <h1 className="text-3xl">{title}</h1>}
         {children}

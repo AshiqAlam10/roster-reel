@@ -10,6 +10,7 @@
     "test": "node scripts/test.mjs",
     "e2e": "playwright test",
     "types": "node scripts/gen-types.ts",
+    "pictures": "node scripts/pictures.mjs",
     "test:api": "node scripts/api-check.mjs"
   },
   "dependencies": {

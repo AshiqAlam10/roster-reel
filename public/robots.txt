@@ -1,0 +1,3 @@
+# Nothing is blocked here on purpose. Pages about people carry a noindex tag, and crawlers can only see it if they may open the page.
+User-agent: *
+Disallow:

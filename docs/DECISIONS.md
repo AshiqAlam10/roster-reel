@@ -60,3 +60,13 @@ Choices made where the spec was silent. Newest phase last.
 - **YouTube loads only after a tap on Play,** from its no-cookie address. Until then YouTube isn't contacted, so there's no preview picture.
 - **The demo never opens YouTube.** Every demo page plays one animated reel made with this app (427 KB), and says so.
 - **Public pages are kept out of search twice:** a `noindex` tag in the page, and a header from Netlify for anything that doesn't run JavaScript.
+
+## Phase 6
+- **The privacy page describes what the code does today.** Anything new that is stored, or sent to another company, has to be added to `src/screens/Privacy.tsx`.
+- **The contact address for deletion is a setting,** `VITE_CONTACT_EMAIL`, so no personal address sits in a public repository. Without it, the page admits there isn't one yet.
+- **The home page shows "Sign in to your club" only when a database is connected.** Otherwise it offers just the demo.
+- **`robots.txt` blocks nothing.** Blocking the athlete pages would stop search engines from seeing their `noindex` tag.
+- **Wrong addresses show a "no page here" screen, but the server still answers 200.** One-page apps on static hosting work that way. The screen carries a `noindex` tag.
+- **The share picture's full address comes from Netlify's `URL` at build time.** On another host, set `SITE_URL`.
+- **Shared athlete links show the general RosterReel picture,** never the athlete's name.
+- **The maker's speed score of about 85 was left alone.** Most of the delay is time the browser doesn't attribute to any script while it opens the sample video.

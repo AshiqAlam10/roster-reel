@@ -1,7 +1,7 @@
 import { useEffect } from 'react'
 import type { ReactNode } from 'react'
 import { Link, Outlet, useLocation, useParams } from 'react-router'
-import { Problem, usePage } from '../components/ui'
+import { Problem, TopBar, usePage } from '../components/ui'
 import type { ClubOutlet } from './context'
 import { useStore } from './context'
 import { useLoad } from './hooks'
@@ -44,11 +44,7 @@ export function Plain({ title, children }: { title?: string; children: ReactNode
   usePage(title)
   return (
     <>
-      <header className="bg-zone text-white">
-        <div className="mx-auto max-w-5xl px-4 py-1.5">
-          <Link to="/" className="inline-flex min-h-12 items-center text-lg font-extrabold">RosterReel</Link>
-        </div>
-      </header>
+      <TopBar />
       <main className="mx-auto w-full max-w-5xl px-4 pb-16 pt-8">
         <div className="max-w-xl">
           {title && <h1 className="text-3xl">{title}</h1>}

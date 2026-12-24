@@ -118,6 +118,7 @@ function SignedIn({ area, children }: { area: string; children: ReactNode }) {
       <p className="mt-3">{text}</p>
       <button className="btn-go mt-6" disabled={busy} onClick={() => void run(() => store.signIn())}>Sign in with Google</button>
       <Problem className="mt-4">{failed}</Problem>
+      <p className="mt-6">See <Link className="font-semibold text-zone underline" to="/privacy">what we store about you</Link> first if you like.</p>
       {area === 'club' && <p className="mt-6">
         Just want to look? <Link className="font-semibold text-zone underline" to="/club/demo">Open the demo club</Link>. It needs no account.
       </p>}

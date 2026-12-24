@@ -1,4 +1,5 @@
 import { Link } from 'react-router'
+import { Jersey, usePage } from '../components/ui'
 import { POSITIONS, SKILLS, skillsFor } from '../lib/rubric'
 import type { PositionId } from '../lib/rubric'
 
@@ -9,6 +10,38 @@ const SPOTS: Record<PositionId, [number, number]> = {
   OPP: [80, 21],
   L: [28, 70],
   S: [72, 70],
+}
+
+// The demo club's blue team, by number.
+const DEMO_ROSTER = ['1', '2', '4', '7', '9', '11', '14', '17']
+const CLUBS_OPEN = !!import.meta.env.VITE_SUPABASE_URL
+
+function ForClubs() {
+  return (
+    <section id="clubs" className="bg-white px-5 py-14">
+      <div className="mx-auto grid max-w-5xl items-center gap-10 md:grid-cols-[1.4fr_1fr] md:gap-16">
+        <div>
+          <h2 className="text-3xl">For clubs: one match, a reel for the whole roster</h2>
+          <p className="mt-3 max-w-2xl">
+            Watch the match once. Tap a player’s number, then what they did. When it’s over, one button makes every athlete’s reel in your
+            club’s colors, on your own laptop.
+          </p>
+          <dl className="mt-6 grid gap-x-10 gap-y-4 sm:grid-cols-2">
+            <div><dt className="font-extrabold">See who’s missing plays</dt><dd>A table shows which skills each athlete still needs.</dd></div>
+            <div><dt className="font-extrabold">Nothing public by accident</dt><dd>Staff approve each reel, and a parent or guardian allows each page.</dd></div>
+          </dl>
+          <div className="mt-7 flex flex-wrap gap-3">
+            <Link className="btn-line" to="/club/demo">Open the demo club</Link>
+            {CLUBS_OPEN && <Link className="btn px-2 text-zone underline" to="/club">Sign in to your club</Link>}
+          </div>
+          <p className="mt-3 text-[15px] text-ink/80">The demo needs no account, and everyone in it is invented.</p>
+        </div>
+        <ul className="mx-auto grid w-full max-w-[22rem] grid-cols-4 gap-4 bg-court p-5" aria-hidden>
+          {DEMO_ROSTER.map((n) => <li key={n}><Jersey number={n} color="#17387f" size="aspect-square w-full text-2xl" /></li>)}
+        </ul>
+      </div>
+    </section>
+  )
 }
 
 function Court() {
@@ -31,6 +64,7 @@ function Court() {
 }
 
 export function Home() {
+  usePage('Volleyball recruiting reels')
   return (
     <>
       <header className="bg-zone px-5 pb-14 pt-5 text-white">
@@ -55,7 +89,8 @@ export function Home() {
         </div>
       </header>
 
-      <main className="px-5 py-14">
+      <main>
+        <div className="px-5 py-14">
         <div className="mx-auto max-w-5xl">
         <h2 className="text-3xl">What goes in each reel</h2>
         <p className="mt-3 max-w-2xl">
@@ -86,7 +121,15 @@ export function Home() {
           done, you save the finished file and decide who sees it.
         </p>
         </div>
+        </div>
+        <ForClubs />
       </main>
+      <footer className="px-5 py-8">
+        <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-x-6">
+          <p className="font-extrabold">RosterReel</p>
+          <Link className="inline-flex min-h-12 items-center font-semibold text-zone underline" to="/privacy">Privacy</Link>
+        </div>
+      </footer>
     </>
   )
 }

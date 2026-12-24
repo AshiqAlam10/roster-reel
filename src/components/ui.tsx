@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import { useEffect } from 'react'
+import { Link } from 'react-router'
 import { inkOn } from '../lib/color'
 
 export function Field({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
@@ -35,6 +36,17 @@ export function Jersey({ number, color, size = 'size-12 text-lg' }: { number: st
     <span className={`jersey inline-flex shrink-0 items-center justify-center rounded-full tabular-nums ${size}`} style={{ background: color, color: inkOn(color) }}>
       <span aria-hidden={!number}>{number || '–'}</span>
     </span>
+  )
+}
+
+/** Asks search engines not to list a page. netlify.toml says it too for pages about real people. */
+export const NoIndex = () => <meta name="robots" content="noindex, nofollow" />
+
+export function TopBar() {
+  return (
+    <header className="bg-zone text-white">
+      <div className="mx-auto max-w-5xl px-4 py-1.5"><Link to="/" className="inline-flex min-h-12 items-center text-lg font-extrabold">RosterReel</Link></div>
+    </header>
   )
 }
 
