@@ -12,7 +12,7 @@ For whoever picks this up next: read `CLAUDE.md`, then this file, then `docs/DEC
 | 5. Approval and public page | Done in the demo, and the Supabase version passes against a local Postgres and PostgREST. The YouTube player and the Netlify `noindex` headers have never been run |
 | 6. Launch | Done. Speed was measured on a laptop simulating a phone, and the share picture hasn't been tried in a real chat app |
 
-Every phase is built. What's left is in `HUMAN_TODO.md`.
+Every phase is built, and the site is live at https://roster-reel.netlify.app without a database. What's left is in `HUMAN_TODO.md`.
 
 ## How to check things
 - `npm test`: unit tests, and the database rules on an in-memory Postgres

@@ -27,7 +27,9 @@ A free account can have two active projects, and paused ones don't count. Then f
 Follow `DEPLOY.md`, part 2, step 3. Leave the site address until step 7, when you'll have one.
 
 ## 7. Deploy to Netlify, then test it
-1. In Netlify, add a new project from GitHub and pick this repository. `netlify.toml` holds the settings.
+**Done so far:** the reel maker and demo club are live at https://roster-reel.netlify.app, without a database.
+
+1. Connect GitHub so every push updates the site: run `netlify init` in a terminal in this folder, and approve access. Until then, `netlify deploy --prod` updates it from this computer. Each live update costs 15 of the 300 free monthly credits.
 2. If you did steps 5 and 6, add `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` as environment variables. Add `VITE_CONTACT_EMAIL` too if you have one. Never add a secret or service_role key. Then deploy again, because these are read when the site is built.
 3. Put your Netlify address into Supabase, as in `DEPLOY.md`, part 2, step 4.
 4. Paste the site's address into a chat app. The preview should show the court picture.

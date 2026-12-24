@@ -31,5 +31,9 @@
   .btn:disabled, .btn-go:disabled, .btn-line:disabled { @apply cursor-not-allowed opacity-45; }
   .btn-go { @apply bg-ball text-ink; }
   .btn-line { @apply border-2 border-zone bg-white text-zone; }
+  .bottom-bar { @apply fixed inset-x-0 bottom-0 border-t-2 border-line bg-white px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]; }
+  /* Netlify's free plan covers the bottom right corner with a badge, 64px high. Nothing to press may end up under it. */
+  body:has(> #nl-badge-frame) { padding-bottom: 64px; }
+  body:has(> #nl-badge-frame) .bottom-bar { padding-bottom: 64px; }
   .btn-key { @apply inline-flex min-h-12 min-w-12 items-center justify-center bg-white px-3 font-semibold text-ink border-2 border-line; }
 }

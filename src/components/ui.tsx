@@ -63,7 +63,7 @@ export function usePage(title: string | undefined) {
 /** The next thing to do, always within thumb's reach. */
 export function BottomBar({ children, note }: { children: ReactNode; note?: ReactNode }) {
   return (
-    <div className="fixed inset-x-0 bottom-0 z-10 border-t-2 border-line bg-white px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+    <div className="bottom-bar z-10">
       <div className="mx-auto flex max-w-5xl items-center justify-between gap-4">
         <p className="text-[15px] leading-snug" aria-live="polite">{note}</p>
         {children}

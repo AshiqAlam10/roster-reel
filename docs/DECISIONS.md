@@ -70,3 +70,7 @@ Choices made where the spec was silent. Newest phase last.
 - **The share picture's full address comes from Netlify's `URL` at build time.** On another host, set `SITE_URL`.
 - **Shared athlete links show the general RosterReel picture,** never the athlete's name.
 - **The maker's speed score of about 85 was left alone.** Most of the delay is time the browser doesn't attribute to any script while it opens the sample video.
+
+## Going live
+- **The site is at https://roster-reel.netlify.app,** on Netlify's free plan, without a database.
+- **We make room for Netlify's badge instead of hiding it.** Free teams as new as this one can't turn it off without paying. It covered the maker's "Build reel" button. `e2e/badge.spec.ts` puts a stand-in there to make sure nothing ends up under it.
